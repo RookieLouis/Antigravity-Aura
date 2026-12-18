@@ -3,6 +3,15 @@
     "unreal_mcp": {
       "url": "http://127.0.0.1:8000/mcp"
     },
+    "insights_mcp": {
+      "command": "D:\\Path\\To\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealInsightsMCP.exe",
+      "args": [
+        "-mcp-proxy"
+      ],
+      "env": {
+        "UNREAL_INSIGHTS_MCP_IDLE_SHUTDOWN_S": "300"
+      }
+    },
     "ue_ins": {
       "command": "node",
       "args": [

@@ -1,6 +1,6 @@
 ---
 name: aura-diagnostics
-description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp 与 Aura 本地 ue_ins / ue_ed MCP 的插件加载、Stdio Schema 透传代理、64 字符命名限制、零额度屏蔽、本地端口与 UE 编辑器连接问题，并在用户授权范围内修复配置。适用于 Antigravity-Aura / UE MCP 故障排查，不用于执行 UE 资产修改。
+description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp / insights_mcp 与 Aura 本地 ue_ins / ue_ed MCP 的插件加载、Stdio Schema 透传代理、64 字符命名限制、零额度屏蔽、本地端口与 UE 编辑器连接问题，并在用户授权范围内修复配置。适用于 Antigravity-Aura / UE MCP 故障排查，不用于执行 UE 资产修改。
 ---
 
 # Antigravity-Aura MCP 诊断指南
@@ -11,12 +11,12 @@ description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp 与 Aura 本地 ue_
 
 ### 1. 插件发现与配置层（Antigravity Language Server）
 - 核对插件目录 `~/.gemini/config/plugins/antigravity-aura/` 下的 `plugin.json`、`mcp_config.json`、`rules/AGENTS.md` 与 `scripts/mcp-schema-proxy.mjs` 是否存在且 JSON 语法有效（PowerShell 读取含中文 JSON 时务必加 `-Encoding UTF8`）。
-- 通过 Language Server 的 `GetAllPlugins`（字段投影过滤，禁止原样打印未过滤响应）确认 `antigravity-aura` 处于 `disabled: false`，且已注册 3 个 MCP：`antigravity-aura_unreal_mcp`、`antigravity-aura_ue_ins`、`antigravity-aura_ue_ed`。
+- 通过 Language Server 的 `GetAllPlugins`（字段投影过滤，禁止原样打印未过滤响应）确认 `antigravity-aura` 处于 `disabled: false`，且已注册 4 个 MCP：`antigravity-aura_unreal_mcp`、`antigravity-aura_insights_mcp`、`antigravity-aura_ue_ins`、`antigravity-aura_ue_ed`。
 - 若用户希望开关或卸载插件，引导到 `[Antigravity-Aura](customization://antigravity-aura)` 页面操作；**绝不手工编辑或读取 `~/.gemini/config/config.json`**。
 
 ### 2. Schema 同步与 64 字符命名预算层
 - 检查 `~/.gemini/antigravity/mcp/antigravity-aura_*/` 下的同步 `.json` 数量与内容：
-  - 正常预期：`unreal_mcp` = **4**、`ue_ins` = **53**、`ue_ed` = **107**（含已放行的云端 Autopilot `verification_agent`），且 **0 个工具出现 `"parameters": null`**。
+  - 正常预期：`unreal_mcp` = **4**、`insights_mcp` = **4**、`ue_ins` = **53**、`ue_ed` = **107**（含已放行的云端 Autopilot `verification_agent`），且 **0 个工具出现 `"parameters": null`**。
 - 若某个工具出现 `"parameters": null` 或调用报 `tool ... is not enabled`：
   1. 核对前缀总长 `len("mcp_<plugin>_<server>_<tool>") <= 64`（`antigravity-aura_ue_ins` 留给工具名最多 36 字符，`antigravity-aura_ue_ed` 最多 37 字符）；
   2. 核对 `mcp_config.json` 是否正确通过 `node .../scripts/mcp-schema-proxy.mjs --max-name-len <36|37> -- ...` 启动，且 `node` 在 `PATH` 中可用；
@@ -32,6 +32,8 @@ description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp 与 Aura 本地 ue_
 ### 4. 本地端口与 UE 编辑器连接层
 - **UE 5.9 原生 `unreal_mcp`（`http://127.0.0.1:8000/mcp`）**：
   - 调用只读 `list_toolsets` 验证；若 `ECONNREFUSED 127.0.0.1:8000`，核对 UE 5.9 编辑器是否已打开，以及 `ModelContextProtocol` 和 `AllToolsets` 插件是否已启用。
+- **UE 5.9 原生 `insights_mcp`（`UnrealInsightsMCP.exe -mcp-proxy`）**：
+  - 调用只读 `list_toolsets` 确认返回 11 个工具集（含 `trace-live`），再调用 `call_tool(toolset_name="trace-live", tool_name="trace_targets")` 核对是否经 MessageBus 发现当前 UE 编辑器进程；若 `trace-live` 缺失，核对 `args` 是否包含 `"-mcp-proxy"`。
 - **Aura 本地桥接（`ue_ins` / `ue_ed` → 默认端口 `41250` / RemoteControl `30010`）**：
   - 优先调用静默只读的 `antigravity-aura_ue_ins.get_editor_status`，核对 `state: connected`、`project` 路径、`pid` 与 `engine_version`。**不要用 `get_unreal_context` 当连接探针**（其可能导出预览截图）。
   - 若 `ue_ed` 写操作被拒，调用 `antigravity-aura_ue_ed.is_pie_active` 检查是否忘记退出 PIE，或是否同时打开了多个 UE 编辑器实例。

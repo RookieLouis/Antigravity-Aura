@@ -31,7 +31,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 所有任务遵循统一执行闭环：**Agent 理解开发意图 → MCP 调用编辑器工具 → 编辑器执行并反馈结果**（覆盖资产检索与元数据/标签规范、日志与场景诊断、关卡搭建与布局验证、跨工具链协作及 Fab 资源库引入）。
 
-本插件接入 3 个 MCP：`unreal_mcp`（UE 5.9 原生 `http://127.0.0.1:8000/mcp`）、`ue_ins`（Aura 本地只读，53/53 工具）与 `ue_ed`（Aura 本地编辑与 PIE 验证，107/107 工具，其中仅放行 `verification_agent` 作为云端 Autopilot；两者均经 `scripts/mcp-schema-proxy.mjs` 规范化透传并屏蔽全部开发/生成类云端 `*_agent`、云端生成工具及离线不可用的 `"route": "epic"` 代理存根）。
+本插件接入 4 个 MCP：`unreal_mcp`（UE 5.9 原生 `http://127.0.0.1:8000/mcp`）、`insights_mcp`（UE 5.9 原生 `UnrealInsightsMCP.exe -mcp-proxy`，纯本地 0 额度，含 `trace-live` 实时 Trace 采集与 11 个分析工具集）、`ue_ins`（Aura 本地只读，53/53 工具）与 `ue_ed`（Aura 本地编辑与 PIE 验证，107/107 工具，其中仅放行 `verification_agent` 作为云端 Autopilot；后两者均经 `scripts/mcp-schema-proxy.mjs` 规范化透传并屏蔽全部开发/生成类云端 `*_agent`、云端生成工具及离线不可用的 `"route": "epic"` 代理存根）。
 
 **调度优先级**：凡 UE 5.9 `unreal_mcp` 原生提供的五大升级能力，**一律优先调用 `unreal_mcp`**，速度更快、事务更可靠、上下文更省；严格遵守 **`list_toolsets` → `describe_toolsets` → `describe_tools` → `call_tool`**，**严禁跳过 `describe_tools` 猜参数名**。
 
@@ -83,8 +83,8 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 ### 范式 E：性能分析与 Insights MCP —— 将优化经验沉淀为团队可复用流程
 - **三段式性能工程闭环**：
-  1. **自动化 Trace 与性能数据采集**：实时帧与 GPU Pass 树用 `PerfToolset.StatsToolset` / `GpuProfilerToolset` / `MemoryToolset`；CSV 长时录制与服务端聚合用 `ue_ed.start/stop/analyze_profiler_capture` + UE 5.9 `PerfToolset.CsvProfilerToolset`；接入 UE 5.9 官方 **Insights MCP**（`UnrealInsightsMCP.exe`）时，可直接通过指令连接运行中的客户端、控制 Trace 抓取与管理会话。
-  2. **结合代码上下文辅助根因分析**：将 Timing、GPU Pass、Memory 数据与 C++/蓝图源码上下文关联，精准识别卡顿帧、瓶颈函数与内存异常并给出优化建议。
+  1. **自动化 Trace 与性能数据采集**：实时帧与 GPU Pass 树用 `PerfToolset.StatsToolset` / `GpuProfilerToolset` / `MemoryToolset`；CSV 长时录制与服务端聚合用 `ue_ed.start/stop/analyze_profiler_capture` + UE 5.9 `PerfToolset.CsvProfilerToolset`；深度 Trace 抓取与多维度分析直接使用本插件已接入的 **`antigravity-aura_insights_mcp`**（`-mcp-proxy` 守护进程模式，遵循 `list_toolsets` → `describe_toolset` [注意单数] → `call_tool`；通过 `trace-live` 的 `trace_targets` / `trace_start` / `trace_stop` / `trace_channels` / `trace_bookmark` / `trace_screenshot` 实时连接运行中的 UE 编辑器或 `-messaging` 客户端抓取 `.utrace` 并自动加载）。
+  2. **结合代码上下文辅助根因分析**：按需以 `trace_open` 开启 `include_memory` / `include_gpu` / `include_asset_loading` / `include_net` / `include_objects`，结合 `trace-cpu` / `trace-gpu` / `trace-memory` / `trace-assets` / `trace-net` / `trace-logs` 与 C++/蓝图源码上下文，精准识别卡顿帧、热点函数、异步加载阻塞与内存增长并给出优化建议（分析完及时 `trace_close` 释放内存）。
   3. **建立团队性能巡检与回归模板**：将帧耗时、DrawCall、内存上限、LOD/Shader 指标沉淀为可复用巡检模板与脚本，结合无头运行与 CI/CD 开展日常性能回归，让个人优化经验转化为团队标准工程流程。
 
 ### 与 Aura 本地 MCP（`ue_ins` / `ue_ed`）的互补分工

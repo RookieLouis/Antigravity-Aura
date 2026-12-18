@@ -75,8 +75,20 @@
   - `PerfToolset.MemoryToolset`：`GetProcessMemory`
   - `PerfToolset.CsvProfilerToolset`：`GetCsvInfo`、`TopStats`、`ReduceStat`（均值/最小/最大/P50/P90/P95/P99）、`ReadStatValues`、`ListEvents`（大体积 `.csv`/`.csv.bin` 在服务端聚合，不爆上下文）
   - `RewindDebuggerToolset` / `RewindDebuggerVLogToolset`：Trace 回放、事件时间轴与 Visual Logger 排查
-- **Unreal Insights MCP（`UE_5.9\Engine\Binaries\Win64\UnrealInsightsMCP.exe`）**：
-  - UE 5.9 官方独立 Insights MCP 可按需接入，用于通过指令连接运行中的客户端、自动化控制 Trace 抓取与会话管理，并结合 Timing / Memory 数据与代码上下文定位卡顿与瓶颈函数，进而将团队性能指标与检查规范沉淀为 CI/CD 日常性能回归模板。
+- **Unreal Insights MCP（`antigravity-aura_insights_mcp`，`UE_5.9\Engine\Binaries\Win64\UnrealInsightsMCP.exe -mcp-proxy`）**：
+  - **4 个顶层元工具**（纯本地 0 额度，最长 16 字符无需短别名代理）：`trace_open`、`list_toolsets`、`describe_toolset`（注意与 `unreal_mcp` 的复数 `describe_toolsets` 区分！）、`call_tool`。
+  - **必须使用 `-mcp-proxy` 守护进程模式**：仅该模式支持 `trace-live` 实时控制运行中的 UE 进程，且已加载的 `.utrace` 会话在 MCP 重连后保留（可通过 `UNREAL_INSIGHTS_MCP_IDLE_SHUTDOWN_S=300` 控制空闲回收时间）。
+  - **11 个实测内置工具集**：
+    - `trace-live`（守护进程专属）：`trace_targets`（MessageBus 发现运行中的 UE 编辑器或 `-messaging` 客户端）、`trace_target_status`、`trace_start`、`trace_stop`（可停止并直接加载）、`trace_channels`、`trace_pause`、`trace_resume`、`trace_bookmark`、`trace_screenshot`
+    - `trace-session`：`server_info`、`trace_sessions`、`trace_close`（释放已加载 trace 内存）
+    - `trace-cpu`：CPU Timing、帧列表、卡顿（hitches）、计数器与会话元数据
+    - `trace-gpu`：GPU 队列、GPU 帧耗时、Busy/Wait/Idle 与超预算帧（从 `trace_gpu_overview` 起手；需 `trace_open include_gpu=true`）
+    - `trace-memory`：内存总览、时间轴、LLM Tag 分配增长、按内容包/插件路径归因（需 `trace_open include_memory=true`）
+    - `trace-objects`：UObject 快照（类计数与内存占比；需 `trace_open include_objects=true`）
+    - `trace-assets`：异步资产加载请求耗时分析（需 `trace_open include_asset_loading=true`）
+    - `trace-net`：NetProfiler 线缆字节、网络卡顿与超大对象分析（需 `trace_open include_net=true`）
+    - `trace-logs`：Trace 录制期日志汇总与过滤检索
+    - `trace-verse` / `trace-export`：VerseVM 采样与原始 Trace 事件流式导出
 
 > **慢任务写操作需串行**：`EditorToolset.AssetToolset.SaveAsset` 等会触发编辑器 Slow Task 的写工具**不可并发同时调用多个**，否则后发调用会被拒并返回 `Not run: the Unreal Editor is running a slow task`。批量保存或多个重型写操作应串行执行，或放入单段 `PythonScriptingTools.execute_python` 内按顺序 `await call_tool(...)`。
 >

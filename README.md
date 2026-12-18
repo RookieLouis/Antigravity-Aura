@@ -4,7 +4,7 @@
 
 ## 中文说明
 
-**Antigravity-Aura** 是一个面向 [Google Antigravity](https://antigravity.google/) 的全局/工作区插件包（`v0.3.1`），用于让 Antigravity 模型（推荐 **Gemini 4 Neon**）通过本地 **UE 5.9 原生 `unreal_mcp`**（GraphDSL 审查/编译/Diff、Asset/Object JSON、Python 自动化底座、FabToolset、Insights/性能巡检及全领域工具集）与经轻量 Stdio Schema 透传代理规范化的 **Aura 本地 `ue_ins` / `ue_ed` MCP** 直接完成 Unreal Engine 开发、编译与 PIE 验收（**除 Autopilot `verification_agent` 外零 Aura 额度消耗**），并自动识别协同已安装的 `ue5-architecture` 与 `ue5-epic-cpp-standard` 技能。本仓库仅包含插件规范、技能文档、透传代理脚本与示例配置，**不包含任何 Aura 源码或二进制文件**。
+**Antigravity-Aura** 是一个面向 [Google Antigravity](https://antigravity.google/) 的全局/工作区插件包（`v0.3.2`），用于让 Antigravity 模型（推荐 **Gemini 4 Neon**）通过本地 **UE 5.9 原生 `unreal_mcp` + `insights_mcp`**（GraphDSL 审查/编译/Diff、Asset/Object JSON、Python 自动化底座、FabToolset、Unreal Insights Trace 实时采集分析及全领域工具集）与经轻量 Stdio Schema 透传代理规范化的 **Aura 本地 `ue_ins` / `ue_ed` MCP** 直接完成 Unreal Engine 开发、编译与 PIE 验收（**除 Autopilot `verification_agent` 外零 Aura 额度消耗**），并自动识别协同已安装的 `ue5-architecture` 与 `ue5-epic-cpp-standard` 技能。本仓库仅包含插件规范、技能文档、透传代理脚本与示例配置，**不包含任何 Aura 源码或二进制文件**。
 
 ### 核心组成
 
@@ -35,7 +35,7 @@ git clone https://github.com/RookieLouis/Antigravity-Aura.git "$HOME\.gemini\con
 
    或仅安装到单个工作区 `.agents\plugins\antigravity-aura`。
 
-2. 复制 [mcp_config.example.json](mcp_config.example.json) 为同目录下的 `mcp_config.json`，将其中的 `<YOUR_USER>`、`<PYTHON_RUNTIME_DIR>` 与 `<AURA_PLUGIN_PYTHON_VERSION>` 替换为你本机已安装的 Aura 本地 Python 运行时与 `MCP/` 脚本路径（若桌面端未继承 `node` 路径，可将 `"command": "node"` 替换为 `node.exe` 绝对路径）。
+2. 复制 [mcp_config.example.json](mcp_config.example.json) 为同目录下的 `mcp_config.json`，将其中的 `D:\Path\To\UE_5.9\...`（`UnrealInsightsMCP.exe`，默认以 `-mcp-proxy` 守护进程模式启用 `trace-live`）、`<YOUR_USER>`、`<PYTHON_RUNTIME_DIR>` 与 `<AURA_PLUGIN_PYTHON_VERSION>` 替换为你本机的 UE 5.9 与 Aura 实际路径（若桌面端未继承 `node` 路径，可将 `"command": "node"` 替换为 `node.exe` 绝对路径）。
 
 3. （可选推荐）一并安装 [ue5-skills](https://github.com/RookieLouis/ue5-skills)（提供 `ue5-architecture` 与 `ue5-epic-cpp-standard`），本插件会自动按职责边界协同调用。
 
@@ -45,7 +45,7 @@ git clone https://github.com/RookieLouis/Antigravity-Aura.git "$HOME\.gemini\con
 
 ## English
 
-**Antigravity-Aura** (`v0.3.1`) is a plugin for [Google Antigravity](https://antigravity.google/) enabling **zero-Aura-credit** Unreal Engine development (excluding optional Autopilot `verification_agent` playtests) driven directly by Antigravity models (e.g., Gemini 4 Neon) over local **UE 5.9 native `unreal_mcp`** (GraphDSL authoring/review/diff, Asset/Object JSON, Python automation foundation, `FabToolset`, Insights/Perf profiling pipelines, and domain toolsets) and **Aura local `ue_ins` / `ue_ed` MCP** servers wrapped by a zero-dependency stdio schema/name-length normalizer. It also automatically coordinates with installed `ue5-architecture` and `ue5-epic-cpp-standard` skills. This repository contains only skills, rules, sanitized configuration templates, and lightweight helper scripts — **no Aura source code or binaries are included**.
+**Antigravity-Aura** (`v0.3.2`) is a plugin for [Google Antigravity](https://antigravity.google/) enabling **zero-Aura-credit** Unreal Engine development (excluding optional Autopilot `verification_agent` playtests) driven directly by Antigravity models (e.g., Gemini 4 Neon) over local **UE 5.9 native `unreal_mcp` + `insights_mcp`** (GraphDSL authoring/review/diff, Asset/Object JSON, Python automation foundation, `FabToolset`, Unreal Insights live trace capture/analysis, and domain toolsets) and **Aura local `ue_ins` / `ue_ed` MCP** servers wrapped by a zero-dependency stdio schema/name-length normalizer. It also automatically coordinates with installed `ue5-architecture` and `ue5-epic-cpp-standard` skills. This repository contains only skills, rules, sanitized configuration templates, and lightweight helper scripts — **no Aura source code or binaries are included**.
 
 ### What's Included
 
