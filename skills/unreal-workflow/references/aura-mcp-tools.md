@@ -1,0 +1,121 @@
+# Aura 本地 MCP 工具速查手册（`unreal_inspector` + `unreal_editor`）
+
+> 对应本插件接入的两个 Aura 1.4.4 本地 Stdio MCP 服务：
+> - `antigravity-aura_unreal_inspector`（暴露 53 个本地工具，其中 **30 个在 Antigravity 中可直接调用**）
+> - `antigravity-aura_unreal_editor`（已剔除云端扣费工具 + 37 个离线不可用的 `"route": "epic"` 代理工具，暴露 106 个纯 Aura 本地桥接工具，其中 **99 个在 Antigravity 中可直接调用**）
+>
+> 两者均已在 `mcp_config.json` 中通过 `AURA_MCP_HIDDEN_TOOLS` 屏蔽所有云端代理与云端生成服务，**全程 0 Aura 额度消耗**。
+> 两套服务均为 Lazy MCP，首次调用某工具前先读取 `~/.gemini/antigravity/mcp/antigravity-aura_<server>/<tool>.json` 确认精确参数，再用 `call_mcp_tool` 执行。
+
+---
+
+## 1. 什么时候优先选 Aura 本地 MCP（而非 UE 5.9 `unreal_mcp`）？
+
+| 场景 | 推荐优先工具 | 原因 |
+| :--- | :--- | :--- |
+| **一轮式 PIE 复合回归验证** | `unreal_editor.run_verification_sequence` | 把「输入 → 等待 → 采样 → 截图」合并为 1 次 MCP 往返，极快 |
+| **逐帧记录 Actor / Component / Socket 轨迹** | `start_state_recording` / `stop_state_recording` | 精确导出位置/属性时间序列，定位移动/抖动/枪口偏移最直接 |
+| **连续画面录制与突发帧加密采样** | `start_pie_recording` → `record_burst` → `stop_pie_recording` → `attach_pie_frames` | 抓瞬时 VFX/射击/受击帧，按需抽帧避免爆上下文 |
+| **PIE 场景一键摸底与活体修改** | `survey_pie_scene`、`pie_scene_edit`、`get_player_transform`、`set_player_transform` | 一次看清活体世界所有 Actor 与朝向，不用猜名字 |
+| **无 PIE 离屏渲染 UMG & 像素精确测量** | `render_widget`、`measure_image`、`ui_snapshot`、`ui_wait_for`、`ui_perform` | 不启动 PIE 也能看控件几何；像素/颜色/框位直接量化测量 |
+| **Static Mesh 自动 UV 展开与贴图重烘焙** | `check_uv_mapping`、`auto_uv`、`autouv_and_retexture`、`bake_*` | 封装完整的 Modeling Mode AutoUV + Bake 流程 |
+| **本地无 AI 法线贴图派生** | `unreal_inspector.derive_normal_map` | 确定性本地滤镜，像素对齐，不走云端 |
+| **编辑器状态检查与 C++ 全量重编重启** | `get_editor_status`、`launch_unreal_project`、`rebuild_and_restart_editor` | 一键处理无头/完整编辑器状态与冷重启重编 |
+| **蓝图元数据 `specifiers`、子图封装、图整洁布局** | `edit_blueprint`、`tidy_blueprint_graph`、`collapse_graph`、`uncollapse_subgraph` | 补充 UE 5.9 Graph DSL 之外的快捷封装 |
+
+> 其余如 **蓝图/动画蓝图整图编写（Graph DSL）**、**UAsset/CDO 结构化 JSON 读写（`ObjectToolset`）**、**MetaSounds / Niagara / PCG / StateTree / MVVM / CommonUI / ControlRig / IKRig / Sequencer / Perf / NavMesh / 控制台 / 项目设置** 等，直接使用 UE 5.9 原生 `unreal_mcp`，见 [UE 5.9 MCP 工具集速查手册](./ue59-mcp-toolsets.md)。
+
+---
+
+## 2. `antigravity-aura_unreal_inspector` 实测可直接调用工具（30 个）
+
+### A. 编辑器生命周期与状态（4）
+- `get_editor_status`：快速只读检查当前编辑器（完整/无头）、PID、工程路径、桥接端口与 UE 版本，**纯静默零副作用，排错首选**。
+- `launch_unreal_project`：仅用户要求打开编辑器时调用。
+- `shutdown_headless`：优雅关闭 Aura 启动的无头 UE 实例。
+- `recompile_unreal_project`：针对无头模式下的 C++ Development Editor 目标重编译。
+
+### B. 上下文、日志、检索与资产只读（13）
+- `get_unreal_output_logs`：读取 `<ProjectRoot>/Saved/Logs/<ProjectName>.log` 匹配行，排查报错与编译日志。
+- `get_unreal_context`：读取编辑器当前选中项（**注意可能导出预览 PNG，按需调用**）。
+- `get_asset_meta`：读取资产元数据（组件树、变量、事件/函数/宏/接口；参数 `asset_path` 用带 `.AssetName` 的软对象路径）。
+- `get_asset_graph`：按确认后的图名读取蓝图节点图详情（构造函数内部图名通常为 `UserConstructionScript`）。
+- `get_asset_structs`：读取蓝图引用的自定义结构体元数据（不用于查 `.h`/`.cpp`）。
+- `read_datatable_keys` / `read_datatable_values`：按软路径读取 DataTable 的行键或行数据。
+- `get_attribute_set` / `get_gameplay_tags` / `get_enums`：查询项目中的 GAS AttributeSet、GameplayTag、UEnum。
+- `quicksearch`：快速搜索本地索引（需核对返回路径是否属于当前打开的工程）。
+- `get_code_examples`：检索 UE 引擎源码使用示例。
+- `grep` / `get_text_file_contents`：代码/文本检索（普通本地源码建议直接用 Antigravity 原生工具）。
+
+### C. 本地确定性工具与知识库（13）
+- `derive_normal_map`：基于颜色/Albedo 贴图纯本地确定性生成切线空间法线贴图（无 AI，0 额度）。
+- `search_geometry_scripts`：搜索 GeometryScript Python API 签名与用法示例。
+- `lock_plan_layer`：校验并锁定关卡分解规划层（SitePlan L0 / BuildingShell L1 / 单层）。
+- **最佳实践与理解库**：`fetch_understandings`（一次拉多类 UE Python 知识）、`fetch_gas_best_practices`、`fetch_ui_best_practices`、`fetch_curve_best_practices`、`fetch_eqs_best_practices`、`fetch_animation_skill`、`fetch_level_design_skill`、`import_Color_understanding`、`import_Logs_understanding`。
+
+> **Antigravity Schema 兼容说明（实测）**：`unreal_inspector` 另有 23 个工具因 Python FastMCP 导出的 schema 在 Antigravity 中被解析为 `"parameters": null` 而无法直接调用（含 `get_available_actors_in_level`、`query_unreal_project_assets`、`execute_unreal_python_readonly`、`get_blueprint_properties_specifiers`、`get_blueprint_material_properties`、`fetch_python/timeline/performance_best_practices` 及 15 个单类 `import_*_understanding`）。它们均有 100% 正常可用的替代入口：查资产用 UE 5.9 `AssetToolset.FindAssets`、查关卡 Actor 用 `LevelToolset` / `ActorToolset`、只读 Python 用 `PythonScriptingTools`、查材质/组件属性用 `ObjectToolset.GetProperties`、拉 Python 理解用 `fetch_understandings`。
+
+---
+
+## 3. `antigravity-aura_unreal_editor` 实测可直接调用工具（99 个）
+
+### A. 本地 PIE 实机自动化验收与录制（30，0 Aura 额度）
+- **PIE 控制与测试（7）**：`load_level`（PIE 前切换已保存关卡）、`start_pie`、`is_pie_active`（同时返回实时 GPU VRAM 预算与建议最大 PIE 实例数）、`stop_pie`、`wait_pie_seconds`（最多 30s）、`wait_pie_frames`（最多 600 帧）、`run_automation_tests`
+- **一轮式复合验证（1）**：`run_verification_sequence`（把多步顺序 PIE 动作合并为一次往返）
+- **输入与按键注入（5）**：`inject_input_action`（按 Enhanced Input 资产路径直触，绕开焦点/键位映射问题，**最稳**）、`simulate_key_press`、`simulate_button_press`、`simulate_left_stick`、`simulate_right_stick`
+- **PIE 场景巡检与活体编辑（6）**：`survey_pie_scene`（一次返回活体世界 Actor 列表与位置/朝向）、`get_player_transform`、`set_player_transform`、`get_actor_by_name_in_pie`、`get_actor_property_in_pie`、`pie_scene_edit`（单次往返批量改活体 PIE 场景）
+- **帧抓取、属性轨迹与后台录屏（7）**：`capture_pie_frame`（带帧号与时间戳抓单帧）、`start_state_recording` / `stop_state_recording`（逐帧记录属性与 Component/Socket 世界坐标）、`start_pie_recording` / `stop_pie_recording`、`record_burst`（0.25–10s 高密抓拍瞬时事件）、`attach_pie_frames`（从录制清单按需附帧到上下文）
+- **活体 UMG / Slate 调试与操控（4）**：`ui_snapshot`（结构化 UMG 控件树+几何，**优先于截图**）、`ui_wait_for`（帧精确等待 UI 条件）、`ui_perform`（批量 Slate 点击/双击/拖拽/滚动/输入）、`get_widget_property_in_pie`
+
+### B. 编辑器截图、离屏 UMG 渲染与量化测量（3）
+- `take_editor_screenshot`
+- `render_widget`（无需 PIE，离屏渲染 Widget Blueprint 并返回图与每个子控件几何）
+- `measure_image`（精确量取图像颜色、边界框、元素位置并与参考图对比）
+
+### C. 蓝图属性、子图与细粒度节点（26）
+> 蓝图节点逻辑批量读写优先用 UE 5.9 `unreal_mcp` 的 `BlueprintDslToolset`；下列工具用于元数据、`specifiers`、布局整理、子图折叠或特殊节点微调：
+- **属性与结构（6）**：`get_blueprint_properties`（注意参数 `soft_path_from_project_root` **不带** `.AssetName` 后缀）、`edit_blueprint`（改变量 Category/Tooltip 用 `specifiers` 且明确给 `type_hints`）、`create_blueprint_interface`、`compile_blueprint`（零错误编译自动落盘保存）、`delete_variable`、`replace_variable_reference`、`spawn_blueprint_actors`（共 7）
+- **节点、引脚与子图（19）**：`add_blueprint_node_to_strand`、`connect_blueprint_nodes`、`disconnect_blueprint_nodes`、`remove_blueprint_nodes`、`set_blueprint_node_properties`、`set_node_pins_defaults`、`insert_node_on_exec_wire`、`move_blueprint_nodes`、`add_blueprint_comment`、`tidy_blueprint_graph`、`rename_blueprint_node`、`rename_blueprint_graph`、`edit_custom_event_inputs`、`edit_function_signature`、`collapse_graph`、`uncollapse_subgraph`、`link_pin_to_tunnel`、`delete_pin_from_tunnel`、`move_node_into_subgraph`、`move_node_outof_subgraph`（共 20；合计 27）
+
+### D. 资产、数据资产、表、结构体与枚举（8）
+- `create_assets`、`get_data_asset_types`、`get_data_asset_type_info`、`edit_data_assets`、`remove_rows_from_data_table`、`edit_structure`、`edit_enumeration`、`create_gameplay_tag`
+
+### E. 材质、UV 烘焙、UMG、输入、碰撞与时间轴/EQS/曲线（16）
+- **材质与 UV/网格后处理（8）**：`create_edit_material`、`check_uv_mapping`、`auto_uv`、`autouv_and_retexture`、`bake_all_mesh_textures`、`bake_texture_transfer`、`bake_texture_to_uv_channel`、`edit_mesh_postprocessing`
+- **UMG（2）**：`edit_widget`（修改前先调 `fetch_ui_best_practices`）、`add_widget_property_binding`
+- **Enhanced Input & 碰撞（2）**：`create_input_actions`、`edit_collision_channels`
+- **时间轴 / EQS / 曲线（3）**：`edit_timeline`、`edit_eqs`、`edit_curve`
+- **C++ 与 Python（4）**：`create_cpp_module`、`trigger_live_coding`、`rebuild_and_restart_editor`、`execute_unreal_python`
+
+### F. 性能分析、Fab 与本地最佳实践（12）
+- **CSV 性能录制与分析（3）**：`start_profiler_capture`、`stop_profiler_capture`、`analyze_profiler_capture`
+- **Fab 浏览（2）**：`search_fab`、`add_fab_asset_to_project`（仅打开浏览器页面供用户手动添加）
+- **本地指南与 VFX 校验（7）**：`fetch_audio_skill`、`fetch_enhanced_input_skill`、`fetch_material_best_practices`、`fetch_niagara_best_practices`、`fetch_niagara_skill`、`lock_vfx_plan`、`lock_edit_plan`
+
+> **Antigravity Schema 兼容说明（实测）**：`unreal_editor` 另有 7 个工具在 Antigravity 中因 `"parameters": null` 暂不可调（`add_input_action_to_mapping_context`、`add_or_replace_rows_in_data_table`、`create_easy_level_for_verification`、`fetch_blueprint_best_practices`、`get_blueprint_component_properties`、`get_input_mapping_context_keys`、`get_screenshot_of_objects_for_verification`）。均可用 UE 5.9 `unreal_mcp` 替代：DataTable 改行用 `DataTableToolset`、组件/IMC 属性用 `ObjectToolset.GetProperties`、蓝图规范用 `BlueprintBasicsSkill`、视口抓拍用 `SceneCaptureToolset` 或 `take_editor_screenshot`。
+
+---
+
+## 4. 高频实战组合套路（零额度闭环）
+
+1. **角色无法移动 / 按键失灵（如 WASD 无响应）排错闭环**：
+   - 先用 UE 5.9 `ObjectToolset.GetProperties` 查 IMC 资产的 `Mappings` + `BlueprintDslToolset.Read` 看角色/Controller 输入绑定；
+   - 进 PIE：`start_pie` → `get_player_transform` 记初始位置 → 分别试 `simulate_key_press("W")` 与 `inject_input_action`（直接触发 `IA_Move`）→ 配合 UE 5.9 `SlateDebugger.SlateDebuggerSubsystem` / `CommonUIToolset` 查 UI 是否抢走焦点 → 对比位移 → `stop_pie`。
+2. **武器附件/红外线位置偏移与亮度过高排错闭环**：
+   - 静态检查：UE 5.9 `ObjectToolset.GetProperties`（查组件相对 Transform 与材质实例参数）+ `BlueprintDslToolset.Read`；
+   - 实机视觉量化：`start_pie` → `capture_pie_frame`（或编辑态 `take_editor_screenshot` / UE 5.9 `SceneCaptureToolset`）→ `measure_image` 量化过曝像素与偏移 → 改完编译后再复测对比。
+3. **UMG 界面回归零像素盲猜套路**：
+   - 静态排版先调 `render_widget`（不用进 PIE）；
+   - 运行时交互用 `start_pie` → `ui_snapshot` → `ui_perform` → `ui_wait_for` → `get_widget_property_in_pie` → `stop_pie`。
+
+---
+
+## 5. 已屏蔽的工具与 Autopilot 边界
+
+- **已在 `mcp_config.json` 通过 `AURA_MCP_HIDDEN_TOOLS` 物理屏蔽**：
+  - `unreal_inspector` 屏蔽 **13 个**云端评审/云端生成/内部工具：`review_blueprint`、`generate_images`、`edit_images`、`get_recent_generated_images`、`generate_character_motion`、`import_generated_motion`、`keep_generated_motion_file_only`、`generate_model_from_text`、`generate_model_from_image`、`rig_model_from_mesh`、`upgrade_model_textures`、`cancel_operation`、`create_or_edit_plan`。
+  - `unreal_editor` 屏蔽 **57 个**工具：
+    - **20 个云端扣费/冗余工具**：`bp_agent`、`python_agent`、`material_agent`、`audio_agent`、`vfx_agent`、`level_design_agent`、`behavior_tree_agent`、`verification_agent`、`generate_audio`、`generate_music`、`get_python_script_text`、`search_unreal_python_api`、`create_new_todo_list`、`edit_todo_list`、`get_todo_list`、`create_text_file`、`edit_text_file`、`generate_cpp_file`、`edit_cpp_file`、`set_cpu_throttle_override`。
+    - **37 个独立运行时不可用的 `"route": "epic"` 代理工具**（实测脱离 Aura 宿主会返回 `epic_tools_disabled` / `perf_unavailable`，其全部能力已由 UE 5.9 原生 `unreal_mcp` 覆盖）：`search_project_settings`、`get_project_settings`、`set_project_settings`、`reparent_blueprint`、`edit_blueprint_members`、`get_console_variables`、`set_console_variable`、`search_console_commands`、`run_console_command`、`get_object_properties`、`set_object_properties`、`read_undo_history`、`sample_frame_stats`、`inspect_profiler_capture`、`manage_assets`、`inspect_assets`、`inspect_plugins`、`inspect_metasound`、`author_metasound`、`edit_gameplay_tags`、`inspect_gameplay_tags`、`edit_tables`、`inspect_tables`、`edit_gas_assets`、`inspect_gameplay_cues`、`edit_level_actors`、`find_level_actors`、`get_editor_context`、`viewport_view`、`capture_diagnostic_view`、`list_view_modes`、`query_navigation`、`inspect_ability_system`、`run_cheat`、`inspect_ui_focus`、`find_ui_widgets`、`widget_lifetime_log`。
+- **不接入 `aura` (`aura_specialist*`)**：彻底杜绝误触发 Specialist 消耗 Aura credits。
+- **Autopilot 边界**：Aura 客户端内置 Autopilot 走会话级 gate 且消耗 Aura credits；常规验证用上述第 3.A 节本地 PIE 工具免费完成，仅用户明确要求长时间自主探索/录像 Playtest 时再交由 Aura Autopilot（运行期间禁止并发写工程）。

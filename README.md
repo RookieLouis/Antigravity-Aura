@@ -4,60 +4,61 @@
 
 ## 中文说明
 
-**Antigravity-Aura** 是一个面向 [Google Antigravity](https://antigravity.google/) 的全局/工作区插件包，整合了 Aura 桌面应用维护规范、Aura MCP 诊断、受保护蓝图读取、Unreal Engine 资产工作流以及 Aura 对话管理 4 项技能。
+**Antigravity-Aura** 是一个面向 [Google Antigravity](https://antigravity.google/) 的全局/工作区插件包（`v0.2.0`），用于让 Antigravity 模型（推荐 **Gemini 4 Neon**）通过本地 **UE 5.9 原生 `unreal_mcp`** 与 **Aura 本地 `unreal_inspector` / `unreal_editor` MCP** 直接完成 Unreal Engine 资产勘察、Graph DSL 整图编译、领域系统开发与本地 PIE 验收（**除 Autopilot 外零 Aura 额度消耗**）。本仓库仅包含插件规范、技能文档、示例配置与轻量辅助脚本，**不包含任何 Aura 源码或二进制文件**。
 
-### 包含的技能
+### 核心组成
+
+- **常驻红线规则**：[rules/AGENTS.md](rules/AGENTS.md)（零 Aura 额度原则、防并发冲突、先查后改与路径核实、修改前备份、工具与流程问题上报闭环）
+- **MCP 示例模板**：[mcp_config.example.json](mcp_config.example.json)（内置已验证的 `AURA_MCP_HIDDEN_TOOLS`，一键屏蔽所有云端扣费代理/生成工具及离线不可用的 `"route": "epic"` 代理存根；本机 `mcp_config.json` 已被 `.gitignore` 忽略）
+- **4 项技能（含 3 份按需加载参考手册）**：
 
 | 技能 | 路径 | 用途 |
 | --- | --- | --- |
+| `unreal-workflow` | [skills/unreal-workflow/SKILL.md](skills/unreal-workflow/SKILL.md) | UE 5.9 原生 `unreal_mcp` 优先（Graph DSL / Asset-to-JSON / MetaSounds·Niagara·PCG·Networking·StateTree·MVVM 等扩展工具集 + 80+ 引擎内置官方 Skills）配合 Aura 本地 PIE 验收与问题上报闭环。 |
 | `aura-app-workflow` | [skills/aura-app-workflow/SKILL.md](skills/aura-app-workflow/SKILL.md) | Aura 桌面应用维护、备份、本机对话缓存查找、图文报告与按月归档约定。 |
 | `aura-conversations` | [skills/aura-conversations/SKILL.md](skills/aura-conversations/SKILL.md) | 查看、读取或同步真实 Aura 对话记录，附带项目关联脚本 [link-conversation-project.mjs](scripts/link-conversation-project.mjs)。 |
 | `aura-diagnostics` | [skills/aura-diagnostics/SKILL.md](skills/aura-diagnostics/SKILL.md) | 诊断 Aura MCP 自检、连接失败、模型接入与权限策略拒绝，并在授权范围内修复配置。 |
-| `unreal-workflow` | [skills/unreal-workflow/SKILL.md](skills/unreal-workflow/SKILL.md) | 定位、读取、修改并验证 Unreal Engine 工程的蓝图与其他资产（含只读保护与备份约定）。 |
 
-### 安装到 Antigravity
+`unreal-workflow` 按需参考手册（Progressive Disclosure，平时零上下文占用）：
+- [UE 5.9 MCP 工具集速查手册](skills/unreal-workflow/references/ue59-mcp-toolsets.md)
+- [Aura 本地 MCP 工具速查手册](skills/unreal-workflow/references/aura-mcp-tools.md)
+- [Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](skills/unreal-workflow/references/mcp-best-practices.md)
 
-#### 方式一：全局安装（对所有工作区生效）
+### 安装与配置
 
-将本仓库克隆或复制到 Antigravity 全局插件目录：
+1. 克隆到 Antigravity 全局插件目录（对所有工作区生效）：
 
 ```powershell
 git clone https://github.com/RookieLouis/Antigravity-Aura.git "$HOME\.gemini\config\plugins\antigravity-aura"
 ```
 
-#### 方式二：工作区安装（仅对当前项目生效）
+   或仅安装到单个工作区 `.agents\plugins\antigravity-aura`。
 
-```powershell
-git clone https://github.com/RookieLouis/Antigravity-Aura.git ".agents\plugins\antigravity-aura"
-```
+2. 复制 [mcp_config.example.json](mcp_config.example.json) 为同目录下的 `mcp_config.json`，将其中的 `<YOUR_USER>`、`<PYTHON_RUNTIME_DIR>` 与 `<AURA_PLUGIN_PYTHON_VERSION>` 替换为你本机已安装的 Aura 本地 Python 运行时与 `MCP/` 脚本路径（需要本机已安装 UE 5.9 的 `ModelContextProtocol` + `AllToolsets` 插件与 Aura UE 插件）。
 
-安装完成后，插件会自动被 Antigravity 发现并加载，可在 **Customizations / Plugins** 页面查看或开关；4 个技能从下一轮对话开始生效。
-
-### 可选 MCP 配置说明
-
-- `aura-app-workflow` 无需额外 MCP 服务即可独立使用。
-- `aura-conversations`、`aura-diagnostics`、`unreal-workflow` 中的诊断与资产回读步骤会调用 Aura / Codex-Aura 提供的 MCP 工具（如 `aura_doctor`、`aura_permissions`、`aura_get_blueprint_meta`、`unreal_inspector`、`unreal_editor`）。如需在 Antigravity 中直接调用这些工具，请在本机插件目录中自行添加 `mcp_config.json` 或在全局 `~/.gemini/config/mcp_config.json` 中配置对应服务。
+3. 在 Antigravity **Customizations / Plugins** 页面可一键开关整套插件（含 MCP、规则与技能），无需重启即可热加载生效。
 
 ---
 
 ## English
 
-**Antigravity-Aura** is an Antigravity plugin bundling four Aura and Unreal Engine workflow skills:
+**Antigravity-Aura** (`v0.2.0`) is a plugin for [Google Antigravity](https://antigravity.google/) enabling **zero-Aura-credit** Unreal Engine development (excluding optional Autopilot playtests) driven directly by Antigravity models (e.g., Gemini 4 Neon) over local **UE 5.9 native `unreal_mcp`** and **Aura local `unreal_inspector` / `unreal_editor` MCP** servers. This repository contains only skills, rules, sanitized configuration templates, and lightweight helper scripts — **no Aura source code or binaries are included**.
 
-- **`aura-app-workflow`**: Maintenance, backup, local cache lookup, bilingual report packaging, and monthly archiving conventions for the Aura desktop app.
-- **`aura-conversations`**: Listing, reading, and organizing Aura conversations with the accompanying [link-conversation-project.mjs](scripts/link-conversation-project.mjs) helper.
-- **`aura-diagnostics`**: Layer-by-layer troubleshooting for Aura MCP handshakes, editor connectivity, model configuration, and permission guards.
-- **`unreal-workflow`**: Safe Blueprint metadata/graph inspection, backup-before-edit checks, Aura best-practice loading, and readback verification for Unreal Engine projects.
+### What's Included
+
+- **Always-on guardrails**: [rules/AGENTS.md](rules/AGENTS.md) (zero-Aura-credit boundary, no concurrent edits during Autopilot/PIE recording, inspect-before-edit, mandatory pre-edit backups, and post-task tool/workflow issue reporting).
+- **Sanitized MCP config template**: [mcp_config.example.json](mcp_config.example.json) with verified `AURA_MCP_HIDDEN_TOOLS` filters that hide all cloud-billed sub-agents/generators and disabled `"route": "epic"` proxy stubs (`mcp_config.json` stays gitignored for machine-local paths).
+- **Skills & on-demand references**:
+  - **`unreal-workflow`** ([SKILL.md](skills/unreal-workflow/SKILL.md)) + progressive-disclosure references: [UE 5.9 MCP Toolsets](skills/unreal-workflow/references/ue59-mcp-toolsets.md), [Aura Local MCP Tools](skills/unreal-workflow/references/aura-mcp-tools.md), and [Cross-MCP Best Practices & Playbooks](skills/unreal-workflow/references/mcp-best-practices.md).
+  - **`aura-app-workflow`**, **`aura-conversations`**, and **`aura-diagnostics`**.
 
 ### Installation
-
-Clone into Antigravity's global plugins directory (applies to all workspaces):
 
 ```bash
 git clone https://github.com/RookieLouis/Antigravity-Aura.git ~/.gemini/config/plugins/antigravity-aura
 ```
 
-Or into a single workspace at `.agents/plugins/antigravity-aura`.
+Copy `mcp_config.example.json` to `mcp_config.json` in the installed plugin directory and fill in your local Aura Python runtime and `MCP/` script paths.
 
 ## License
 

@@ -1,8 +1,8 @@
 {
   "name": "antigravity-aura",
   "displayName": "Antigravity-Aura",
-  "version": "0.1.5",
-  "description": "Aura 桌面应用工作约定、Aura MCP 诊断、受保护蓝图读取、Unreal 资产工作流与 Aura 对话管理技能。",
+  "version": "0.2.0",
+  "description": "接入本地 UE 原生 unreal_mcp 与 Aura 的 unreal_inspector / unreal_editor MCP（屏蔽云端付费代理，除 Autopilot 外零 Aura 额度消耗），并提供 UE 开发工作流、硬红线规则、Aura 诊断与对话管理技能。",
   "author": {
     "name": "RookieLouis",
     "url": "https://github.com/RookieLouis"
@@ -10,8 +10,8 @@
   "repository": "https://github.com/RookieLouis/Antigravity-Aura",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "检查 Aura MCP 和权限",
-    "查看 Aura 对话",
-    "解释这个蓝图"
+    "检查当前 UE 编辑器连接与工程状态",
+    "读取并分析这个蓝图的逻辑与组件",
+    "用本地 PIE 验证角色移动与交互"
   ]
 }
