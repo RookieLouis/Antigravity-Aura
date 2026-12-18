@@ -3,9 +3,14 @@
     "unreal_mcp": {
       "url": "http://127.0.0.1:8000/mcp"
     },
-    "unreal_inspector": {
-      "command": "C:\\Users\\<YOUR_USER>\\AppData\\Local\\Aura\\python\\runtime\\<PYTHON_RUNTIME_DIR>\\python.exe",
+    "ue_ins": {
+      "command": "node",
       "args": [
+        "C:\\Users\\<YOUR_USER>\\.gemini\\config\\plugins\\antigravity-aura\\scripts\\mcp-schema-proxy.mjs",
+        "--max-name-len",
+        "36",
+        "--",
+        "C:\\Users\\<YOUR_USER>\\AppData\\Local\\Aura\\python\\runtime\\<PYTHON_RUNTIME_DIR>\\python.exe",
         "C:\\Users\\<YOUR_USER>\\AppData\\Local\\Aura\\plugin-python\\<AURA_PLUGIN_PYTHON_VERSION>\\MCP\\unreal_inspector.py"
       ],
       "env": {
@@ -14,9 +19,14 @@
         "AURA_MCP_HIDDEN_TOOLS": "review_blueprint,generate_images,edit_images,get_recent_generated_images,generate_character_motion,import_generated_motion,keep_generated_motion_file_only,generate_model_from_text,generate_model_from_image,rig_model_from_mesh,upgrade_model_textures,cancel_operation,create_or_edit_plan"
       }
     },
-    "unreal_editor": {
-      "command": "C:\\Users\\<YOUR_USER>\\AppData\\Local\\Aura\\python\\runtime\\<PYTHON_RUNTIME_DIR>\\python.exe",
+    "ue_ed": {
+      "command": "node",
       "args": [
+        "C:\\Users\\<YOUR_USER>\\.gemini\\config\\plugins\\antigravity-aura\\scripts\\mcp-schema-proxy.mjs",
+        "--max-name-len",
+        "37",
+        "--",
+        "C:\\Users\\<YOUR_USER>\\AppData\\Local\\Aura\\python\\runtime\\<PYTHON_RUNTIME_DIR>\\python.exe",
         "C:\\Users\\<YOUR_USER>\\AppData\\Local\\Aura\\plugin-python\\<AURA_PLUGIN_PYTHON_VERSION>\\MCP\\unreal_editor.py"
       ],
       "env": {

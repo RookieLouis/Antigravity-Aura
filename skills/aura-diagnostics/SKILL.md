@@ -1,22 +1,49 @@
 ---
 name: aura-diagnostics
-description: 诊断 Aura MCP 自检、连接失败、模型接入和权限策略拒绝，并在用户已授权范围内修复具体配置问题。适用于 Aura 故障排查，不用于授予工程写入权限或执行 UE 资产修改。
+description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp 与 Aura 本地 ue_ins / ue_ed MCP 的插件加载、Stdio Schema 透传代理、64 字符命名限制、零额度屏蔽、本地端口与 UE 编辑器连接问题，并在用户授权范围内修复配置。适用于 Antigravity-Aura / UE MCP 故障排查，不用于执行 UE 资产修改。
 ---
 
-# Aura 诊断
+# Antigravity-Aura MCP 诊断指南
 
-先查明失败发生在哪一层，再处理实际原因。用户要求修复且范围已明确时继续完成必要修复；诊断技能不自动增加授权或放宽运行模式。
+先逐层定位故障发生在哪一层，再在用户已授权范围内做最小精准修复；自检过程全程保持只读、不启动或接管编辑器、不消耗 Aura 额度。
 
-1. 调用 `aura_doctor({probe_mcp:true})`，检查 CLI、登录状态、默认模型配置、路由健康、stdio 启动和 MCP `initialize` / `tools/list`。Aura 输入框中的模型与思考强度选择会覆盖每轮默认值。只检查路径时可设 `probe_mcp:false`。自检不调用 `get_unreal_context`、编译、资产编辑或截图工具；不要为验证连接增加这些有副作用的操作。
-2. 调用 `aura_permissions`，提供实际 `mode`、`active_tool`、精确 `project_dir` / `project_name` 和本轮真实 `user_text`；没有这些信息时说明缺失，不伪装 Agent 或用历史消息充当授权。此工具解释现有边界，不授予权限。
-3. 根据实际输出区分故障：
+## 分层排查顺序（由外到内）
 
-   - **stdio 无法启动或握手失败：** 核对 executable、参数和配置文件路径。指出具体失败 server；工具目录不可达时先处理这一层。
-   - **UE 编辑器未连接：** 路由健康、握手成功或存在工具目录均不证明编辑器 ready。需要资产验证时，仅使用已允许的 `aura_get_blueprint_meta` / `aura_get_blueprint_graph` 对核实过的规范对象路径安全回读。
-   - **`approval_policy=never` 且工具要求审批：** 报告具体工具和原始拒绝原因；检查已审核 guarded 工具的专用审批配置是否缺失。工具名看起来只读不足以证明安全，不能给全部 MCP 工具 blanket approval。
-   - **精确工程闸门拒绝：** 对照实际工程目录及当前用户授权，不用相似项目名或改成测试路径消除拒绝。
-   - **工具开关关闭或 Ask / Plan 限制：** 报告实际模式及被阻止的步骤；不自动启用工具、切 Agent、编译或改资产。
+### 1. 插件发现与配置层（Antigravity Language Server）
+- 核对插件目录 `~/.gemini/config/plugins/antigravity-aura/` 下的 `plugin.json`、`mcp_config.json`、`rules/AGENTS.md` 与 `scripts/mcp-schema-proxy.mjs` 是否存在且 JSON 语法有效（PowerShell 读取含中文 JSON 时务必加 `-Encoding UTF8`）。
+- 通过 Language Server 的 `GetAllPlugins`（字段投影过滤，禁止原样打印未过滤响应）确认 `antigravity-aura` 处于 `disabled: false`，且已注册 3 个 MCP：`antigravity-aura_unreal_mcp`、`antigravity-aura_ue_ins`、`antigravity-aura_ue_ed`。
+- 若用户希望开关或卸载插件，引导到 `[Antigravity-Aura](customization://antigravity-aura)` 页面操作；**绝不手工编辑或读取 `~/.gemini/config/config.json`**。
 
-配置修复只覆盖用户已授权的具体问题。覆盖软件或配置前，按用户及当前工程约定备份受影响内容；安装器默认使用用户本地数据目录下的 `Aura\CodexAura\backups`，也可明确指定备份目录。保留既有工程授权边界，修复后重跑相关自检或安全读取验证。不要修改全局审批模式、绕开拒绝、查看登录凭据内容，也不要盲目重复提交可能仍在执行的重操作。
+### 2. Schema 同步与 64 字符命名预算层
+- 检查 `~/.gemini/antigravity/mcp/antigravity-aura_*/` 下的同步 `.json` 数量与内容：
+  - 正常预期：`unreal_mcp` = **4**、`ue_ins` = **53**、`ue_ed` = **106**，且 **0 个工具出现 `"parameters": null`**。
+- 若某个工具出现 `"parameters": null` 或调用报 `tool ... is not enabled`：
+  1. 核对前缀总长 `len("mcp_<plugin>_<server>_<tool>") <= 64`（`antigravity-aura_ue_ins` 留给工具名最多 36 字符，`antigravity-aura_ue_ed` 最多 37 字符）；
+  2. 核对 `mcp_config.json` 是否正确通过 `node .../scripts/mcp-schema-proxy.mjs --max-name-len <36|37> -- ...` 启动，且 `node` 在 `PATH` 中可用；
+  3. 核对代理脚本未向 `stdout` 输出任何非 JSON-RPC 杂讯（日志只能走 `stderr`）。
 
-默认中文交付：具体失败层、已核实原因、已完成修复与验证；未能完成时说明具体工具、实际拒绝及剩余步骤。无需新增广泛审批流程或反复询问已有授权。
+### 3. 零 Aura 额度防线与死代理检查层
+- 确认 `mcp_config.json` **未接入** `aura`（`aura-mcp.mjs` / `aura_specialist*`）及任何带 bearer token 的 Aura 内部 harness HTTP 端点。
+- 核对 `AURA_MCP_HIDDEN_TOOLS` 已屏蔽：
+  - `ue_ins`（13 个）：`review_blueprint`、云端生图/动作/3D 生成与内部工具；
+  - `ue_ed`（57 个）：20 个云端 `*_agent` / 云端音频 / 冗余工具 + 37 个脱离 Aura 宿主会返回 `epic_tools_disabled` / `perf_unavailable` 的 `"route": "epic"` 代理存根。
+- 如 Aura 客户端升级后新增了新的云端 `*_agent` 或 `epic_tools_disabled` 存根，先用本地 stdio `tools/list` 探测核实，再同步补入 `AURA_MCP_HIDDEN_TOOLS`。
+
+### 4. 本地端口与 UE 编辑器连接层
+- **UE 5.9 原生 `unreal_mcp`（`http://127.0.0.1:8000/mcp`）**：
+  - 调用只读 `list_toolsets` 验证；若 `ECONNREFUSED 127.0.0.1:8000`，核对 UE 5.9 编辑器是否已打开，以及 `ModelContextProtocol` 和 `AllToolsets` 插件是否已启用。
+- **Aura 本地桥接（`ue_ins` / `ue_ed` → 默认端口 `41250` / RemoteControl `30010`）**：
+  - 优先调用静默只读的 `antigravity-aura_ue_ins.get_editor_status`，核对 `state: connected`、`project` 路径、`pid` 与 `engine_version`。**不要用 `get_unreal_context` 当连接探针**（其可能导出预览截图）。
+  - 若 `ue_ed` 写操作被拒，调用 `antigravity-aura_ue_ed.is_pie_active` 检查是否忘记退出 PIE，或是否同时打开了多个 UE 编辑器实例。
+  - 若 stdio 启动报错找不到 Python 或脚本路径，检查 Aura 升级后 `%LOCALAPPDATA%\Aura\python\runtime\` 与 `%LOCALAPPDATA%\Aura\plugin-python\` 的实际版本目录名是否变化，更新 `mcp_config.json` 即可。
+
+### 5. 安全边界与配置修复约定
+- **严禁读取或复制凭据文件**：绝不查看 `session.json`、`refresh_token.txt`、`session_token.txt`、`.env`、`auth.json` 或 `~/.gemini/config/config.json`。
+- **不绕过 Autopilot 宿主 gate**：Aura 内置 Autopilot 走会话级鉴权且消耗 Aura 额度，不可强连其内部 `brain.json` 绕过 gate；常规验证直接使用 `ue_ed` 的本地 PIE 工具链（0 额度）。
+- **修复前先备份**：修改 `mcp_config.json`、插件脚本或配置前，备份受影响原文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），修复后重跑只读探测复验。
+
+## 交付格式
+默认中文交付，简明列出：
+1. **定位到的故障层**（1–5 层）与实测证据；
+2. **已完成的修复与复验结果**（含备份路径）；
+3. 若受限于编辑器未开启或外部环境，明确给出剩余手动步骤。

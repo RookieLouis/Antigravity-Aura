@@ -1,0 +1,317 @@
+#!/usr/bin/env node
+/**
+ * Lightweight zero-dependency MCP Stdio Schema Normalizer & Name-Length Proxy.
+ *
+ * Why this exists:
+ * - Antigravity prefixes plugin MCP tools as `mcp_<plugin>_<server>_<tool>` and drops tools whose
+ *   prefixed name exceeds 64 characters (saving them with `parameters: null` and rejecting calls).
+ * - Some Python FastMCP servers emit `$defs`/`$ref` or `default: null` on non-nullable fields.
+ *
+ * This proxy spawns the target stdio MCP server unchanged (without touching its source code),
+ * transparently forwards all JSON-RPC traffic, normalizes `tools/list` inputSchemas, deterministically
+ * aliases over-length tool names within `--max-name-len`, and maps `tools/call` back to the exact
+ * upstream tool name.
+ *
+ * Usage:
+ *   node mcp-schema-proxy.mjs --max-name-len 36 -- <command> [args...]
+ */
+
+import { spawn, execFile } from "node:child_process";
+import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const READABLE_OVERRIDES = {
+  get_screenshot_of_objects_for_verification: "get_objects_verification_screenshot",
+};
+
+function resolveRef(ref, rootDefs, seen) {
+  if (typeof ref !== "string") return null;
+  const match = /^#\/(?:\$defs|definitions)\/(.+)$/.exec(ref);
+  if (!match) return null;
+  const key = match[1].replace(/~1/g, "/").replace(/~0/g, "~");
+  if (!rootDefs || !(key in rootDefs)) return null;
+  if (seen.has(key)) return { type: "object" };
+  const nextSeen = new Set(seen);
+  nextSeen.add(key);
+  return normalizeNode(rootDefs[key], rootDefs, nextSeen);
+}
+
+function allowsNull(node) {
+  if (!node || typeof node !== "object") return false;
+  if (node.type === "null") return true;
+  if (Array.isArray(node.type) && node.type.includes("null")) return true;
+  for (const key of ["anyOf", "oneOf"]) {
+    if (Array.isArray(node[key]) && node[key].some((branch) => allowsNull(branch))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function normalizeNode(node, rootDefs, seen = new Set()) {
+  if (Array.isArray(node)) {
+    return node.map((item) => normalizeNode(item, rootDefs, seen));
+  }
+  if (!node || typeof node !== "object") return node;
+
+  if (typeof node.$ref === "string") {
+    const resolved = resolveRef(node.$ref, rootDefs, seen);
+    if (resolved && typeof resolved === "object") {
+      const merged = { ...resolved };
+      for (const [k, v] of Object.entries(node)) {
+        if (k !== "$ref") merged[k] = normalizeNode(v, rootDefs, seen);
+      }
+      return merged;
+    }
+  }
+
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "$defs" || k === "definitions") continue;
+    out[k] = normalizeNode(v, rootDefs, seen);
+  }
+
+  if (out.default === null && typeof out.type === "string" && out.type !== "null" && !allowsNull(out)) {
+    delete out.default;
+  }
+
+  return out;
+}
+
+export function normalizeSchema(inputSchema) {
+  if (!inputSchema || typeof inputSchema !== "object" || Array.isArray(inputSchema)) {
+    return { type: "object", properties: {} };
+  }
+  const rootDefs = {
+    ...(inputSchema.definitions && typeof inputSchema.definitions === "object" ? inputSchema.definitions : {}),
+    ...(inputSchema.$defs && typeof inputSchema.$defs === "object" ? inputSchema.$defs : {}),
+  };
+  const normalized = normalizeNode(inputSchema, rootDefs, new Set());
+  if (!normalized || typeof normalized !== "object") {
+    return { type: "object", properties: {} };
+  }
+  if (!normalized.type) normalized.type = "object";
+  if (normalized.type === "object" && (!normalized.properties || typeof normalized.properties !== "object")) {
+    normalized.properties = {};
+  }
+  return normalized;
+}
+
+export function shortenToolName(name, maxLen, usedNames) {
+  if (!maxLen || maxLen < 8 || name.length <= maxLen) return name;
+
+  let candidate = READABLE_OVERRIDES[name] || name;
+  if (candidate.length > maxLen) {
+    const impMatch = /^import_(.+)_understanding$/.exec(candidate);
+    if (impMatch) {
+      candidate = `py_info_${impMatch[1]}`;
+    }
+  }
+
+  if (candidate.length <= maxLen && !usedNames.has(candidate)) {
+    return candidate;
+  }
+
+  const hash = crypto.createHash("sha256").update(name).digest("hex").slice(0, 4);
+  const baseLimit = Math.max(4, maxLen - 5);
+  let base = candidate.slice(0, baseLimit).replace(/_+$/, "");
+  if (!base) base = "tool";
+  let result = `${base}_${hash}`;
+
+  let counter = 1;
+  while (usedNames.has(result)) {
+    const suffix = `${hash}${counter}`;
+    result = `${candidate.slice(0, Math.max(2, maxLen - suffix.length - 1))}_${suffix}`;
+    counter += 1;
+  }
+  return result;
+}
+
+export function transformToolsListResult(result, maxNameLen, aliasToOriginal) {
+  if (!result || !Array.isArray(result.tools)) return result;
+  const usedNames = new Set();
+  for (const tool of result.tools) {
+    if (tool && typeof tool.name === "string" && (!maxNameLen || tool.name.length <= maxNameLen)) {
+      usedNames.add(tool.name);
+    }
+  }
+
+  const nextTools = result.tools.map((tool) => {
+    if (!tool || typeof tool !== "object") return tool;
+    const origName = typeof tool.name === "string" ? tool.name : "";
+    const outName = shortenToolName(origName, maxNameLen, usedNames);
+    usedNames.add(outName);
+    const aliased = outName !== origName;
+    if (aliased) {
+      aliasToOriginal.set(outName, origName);
+    }
+    const baseDesc = typeof tool.description === "string" ? tool.description : "";
+    const description = aliased
+      ? `[Upstream MCP tool: ${origName}] ${baseDesc}`
+      : baseDesc;
+    return {
+      ...tool,
+      name: outName,
+      description,
+      inputSchema: normalizeSchema(tool.inputSchema),
+    };
+  });
+
+  return { ...result, tools: nextTools };
+}
+
+function parseCliArgs(argv) {
+  const sepIndex = argv.indexOf("--");
+  const flagArgs = sepIndex >= 0 ? argv.slice(0, sepIndex) : [];
+  const cmdArgs = sepIndex >= 0 ? argv.slice(sepIndex + 1) : argv;
+
+  let maxNameLen = Number.parseInt(process.env.MCP_PROXY_MAX_NAME_LEN ?? "36", 10);
+  if (!Number.isFinite(maxNameLen) || maxNameLen < 0) maxNameLen = 36;
+
+  for (let i = 0; i < flagArgs.length; i += 1) {
+    const flag = flagArgs[i];
+    if (flag === "--max-name-len" && i + 1 < flagArgs.length) {
+      const parsed = Number.parseInt(flagArgs[i + 1], 10);
+      if (Number.isFinite(parsed) && parsed >= 0) maxNameLen = parsed;
+      i += 1;
+    } else if (flag.startsWith("--max-name-len=")) {
+      const parsed = Number.parseInt(flag.slice("--max-name-len=".length), 10);
+      if (Number.isFinite(parsed) && parsed >= 0) maxNameLen = parsed;
+    }
+  }
+
+  if (cmdArgs.length === 0) {
+    throw new Error("Usage: node mcp-schema-proxy.mjs [--max-name-len N] -- <command> [args...]");
+  }
+  return { maxNameLen, command: cmdArgs[0], args: cmdArgs.slice(1) };
+}
+
+function killChildTree(child) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === "win32") {
+    const taskkill = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
+    execFile(taskkill, ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+      try { child.kill("SIGKILL"); } catch { /* already exited */ }
+    });
+  } else {
+    try { child.kill("SIGTERM"); } catch { /* already exited */ }
+  }
+}
+
+function createLineParser(onLine) {
+  let buffer = "";
+  return (chunk) => {
+    buffer += chunk.toString("utf8");
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line.trim()) onLine(line);
+    }
+  };
+}
+
+function runProxy() {
+  const { maxNameLen, command, args } = parseCliArgs(process.argv.slice(2));
+  const child = spawn(command, args, {
+    stdio: ["pipe", "pipe", "inherit"],
+    env: process.env,
+    windowsHide: true,
+  });
+
+  const listRequestIds = new Set();
+  const aliasToOriginal = new Map();
+
+  const sendToChild = (objOrRaw) => {
+    if (child.stdin.destroyed || child.exitCode !== null) return;
+    const text = typeof objOrRaw === "string" ? objOrRaw : JSON.stringify(objOrRaw);
+    child.stdin.write(`${text}\n`);
+  };
+
+  const sendToParent = (objOrRaw) => {
+    if (process.stdout.destroyed) return;
+    const text = typeof objOrRaw === "string" ? objOrRaw : JSON.stringify(objOrRaw);
+    process.stdout.write(`${text}\n`);
+  };
+
+  process.stdin.on(
+    "data",
+    createLineParser((line) => {
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        sendToChild(line);
+        return;
+      }
+
+      if (msg && typeof msg === "object") {
+        if (msg.method === "tools/list" && msg.id !== undefined && msg.id !== null) {
+          listRequestIds.add(String(msg.id));
+        } else if (msg.method === "tools/call" && msg.params && typeof msg.params.name === "string") {
+          const mapped = aliasToOriginal.get(msg.params.name);
+          if (mapped) {
+            msg = { ...msg, params: { ...msg.params, name: mapped } };
+          }
+        }
+      }
+      sendToChild(msg);
+    })
+  );
+
+  child.stdout.on(
+    "data",
+    createLineParser((line) => {
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        sendToParent(line);
+        return;
+      }
+
+      if (msg && typeof msg === "object" && msg.id !== undefined && msg.id !== null) {
+        const key = String(msg.id);
+        if (listRequestIds.has(key)) {
+          listRequestIds.delete(key);
+          if (msg.result && Array.isArray(msg.result.tools)) {
+            msg = {
+              ...msg,
+              result: transformToolsListResult(msg.result, maxNameLen, aliasToOriginal),
+            };
+          }
+        }
+      }
+      sendToParent(msg);
+    })
+  );
+
+  const shutdown = () => {
+    try { child.stdin.end(); } catch { /* ignore */ }
+    setTimeout(() => killChildTree(child), 500).unref();
+  };
+
+  process.stdin.on("end", shutdown);
+  process.stdin.on("close", shutdown);
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+
+  child.on("error", (err) => {
+    process.stderr.write(`[mcp-schema-proxy] failed to start child: ${err.message}\n`);
+    process.exit(1);
+  });
+
+  child.on("exit", (code) => {
+    process.exit(code ?? 0);
+  });
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain) {
+  try {
+    runProxy();
+  } catch (err) {
+    process.stderr.write(`[mcp-schema-proxy] ${err.message}\n`);
+    process.exit(1);
+  }
+}

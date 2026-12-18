@@ -1,6 +1,6 @@
 # Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南
 
-> 本手册作为 `unreal-workflow` 的第三份按需参考文档，聚焦 **如何在 Gemini 4 Neon 主导下，把 UE 5.9 原生 `unreal_mcp` 与 Aura 本地 `unreal_inspector` / `unreal_editor` 配合到极致**，做到：**选型不纠结、跨通道不撞车、上下文省 token、除 Autopilot 外 0 Aura 额度消耗**。
+> 本手册作为 `unreal-workflow` 的第三份按需参考文档，聚焦 **如何在 Gemini 4 Neon 主导下，把 UE 5.9 原生 `unreal_mcp`、Aura 本地 `ue_ins` / `ue_ed` MCP（经 `scripts/mcp-schema-proxy.mjs` 全量解锁）以及已安装的 `ue5-architecture` / `ue5-epic-cpp-standard` 规范 Skill 配合到极致**，做到：**选型不纠结、跨通道不撞车、上下文省 token、除 Autopilot 外 0 Aura 额度消耗**。
 >
 > 具体工具名清单另见：[UE 5.9 MCP 工具集速查手册](./ue59-mcp-toolsets.md) 与 [Aura 本地 MCP 工具速查手册](./aura-mcp-tools.md)。
 
@@ -13,14 +13,14 @@
 | **蓝图逻辑读/改** | UE 5.9 `BlueprintDslToolset`（`Read` / `Edit` / `Write`） | Aura `unreal_editor` 细粒度节点/子图工具 | Graph DSL 整图/单入口事务性编译，一次成型、自动回滚且保留原布局；Aura 补足 `tidy_blueprint_graph` / `collapse_graph` 等快捷整理 |
 | **动画蓝图（AnimBP）** | UE 5.9 `AnimBlueprintDslToolset` | Aura `get_asset_meta` | 原生支持 AnimGraph、状态机、过渡规则的 DSL 读写 |
 | **蓝图结构、元数据与网络同步** | UE 5.9 `BlueprintToolset`（变量/函数/接口/Reparent/RPC/`REP_NOTIFY`） | Aura `edit_blueprint` | `BlueprintToolset` 完整覆盖 `SetParent`、`SetVariableReplication`（自动建 `OnRep_`）与 `SetEventReplication`；改变量 `specifiers`（Category/Tooltip）可用 Aura `edit_blueprint`（配 `type_hints`） |
-| **项目资产地图与对象属性 JSON** | UE 5.9 `AssetToolset` + `ObjectToolset`（`ListProperties` → `GetPropertySchema` → `Get/SetProperties`） | Aura `get_asset_meta` / `get_asset_structs` / `quicksearch` | UE 5.9 提供完整引用拓扑 + JSON Schema 读写；查蓝图组件层级与嵌套结构体可用 Aura 互补 |
+| **项目资产地图与对象属性 JSON** | UE 5.9 `AssetToolset` + `ObjectToolset`（`ListProperties` → `GetPropertySchema` → `Get/SetProperties`） | Aura `ue_ins.query_unreal_project_assets` / `get_asset_meta` / `get_asset_structs` / `get_blueprint_material_properties` / `ue_ed.get_blueprint_component_properties` | UE 5.9 提供完整引用拓扑 + JSON Schema 读写；查蓝图组件/材质属性、嵌套结构体或关键词速查可用 Aura 互补 |
 | **材质与材质实例** | UE 5.9 `MaterialToolset` / `MaterialInstanceToolset` | Aura `create_edit_material`（先 `fetch_material_best_practices`） | UE 5.9 自带表达式图查询、统计与 `DiffMaterial`；Aura 封装了按操作派发的快捷编辑 |
 | **UMG / MVVM / CommonUI** | **编辑与静态分析**：UE 5.9 `WidgetBlueprintEditorSubsystem` + `WidgetStaticAnalysisToolset` + `MVVMToolset` + `CommonUIToolset`<br>**视觉与活体回归**：Aura `render_widget` + `ui_snapshot` + `ui_wait_for` + `ui_perform` | 互为补充 | UE 5.9 强在静态绑定图、MVVM 与 CommonUI 焦点路由；Aura 强在无 PIE 离屏渲染与 PIE 内低开销 Slate 自动化 |
 | **MetaSounds / Niagara / PCG / StateTree / Sequencer / ControlRig / IKRig** | UE 5.9 对应原生 Toolsets + 引擎内置 `AgentSkillToolset` | Aura `lock_vfx_plan` / `lock_edit_plan` / `fetch_niagara_skill` / `fetch_audio_skill` | UE 5.9 工具粒度和官方技能覆盖最全（如 Niagara 46 工具、PCG 75 工具、StateTree 49 工具、MetaSound 列表批建） |
 | **关卡 Actor 读写** | 编辑态：UE 5.9 `LevelToolset` / `ActorToolset` / `WorldPartitionBlueprintLibrary`<br>PIE 活体场景：Aura `survey_pie_scene` / `pie_scene_edit` | 互为补充 | 编辑态全走 UE 5.9 原生工具（Aura 的 `find_level_actors`/`edit_level_actors` 属 `epic_tools_disabled` 已屏蔽）；PIE 运行时批改用 Aura `pie_scene_edit` |
 | **UV 展开、贴图烘焙与本地法线** | Aura `check_uv_mapping` / `auto_uv` / `bake_*` / `derive_normal_map` | UE 5.9 `StaticMeshToolset` / `TextureToolset` | Aura 封装了完整的 Modeling Mode AutoUV + Bake 与纯本地无 AI 法线派生 |
 | **PIE 实机自动化验收与视觉测量** | Aura `run_verification_sequence`、`survey_pie_scene`、`inject_input_action`、`start_state_recording`、`start_pie_recording` / `record_burst`、`capture_pie_frame`、`measure_image` | UE 5.9 `EditorAppToolset` + `InputToolset` + `SceneCaptureToolset` + `RewindDebuggerToolset` | Aura 一轮复合验证与像素测量省往返；UE 5.9 强在 Rewind Debugger 时间轴与 Visual Logger 回放 |
-| **编辑器 Python 批处理** | 跨多资产串联与大结果聚合：UE 5.9 `PythonScriptingTools`（脚本内直接调 `call_tool`） | 编辑器内通用 Python 执行：Aura `execute_unreal_python` | `PythonScriptingTools` 把几十次 MCP 往返压缩为 1 次并在进程内过滤降噪（注意 Aura `execute_unreal_python_readonly` 在 Antigravity 中因空 schema 未启用） |
+| **编辑器 Python 批处理** | 跨多资产串联与大结果聚合：UE 5.9 `PythonScriptingTools`（脚本内直接调 `call_tool`） | 单步只读/写入：Aura `ue_ins.execute_unreal_python_readonly` / `ue_ed.execute_unreal_python` | `PythonScriptingTools` 把几十次 MCP 往返压缩为 1 次并在进程内过滤降噪；轻量只读探查也可直接用 Aura `execute_unreal_python_readonly` |
 | **C++ 源码与编译** | 读写代码：Antigravity 原生文件工具<br>函数体热重载：UE 5.9 `LiveCodingToolset`（或 `trigger_live_coding`）<br>头文件反射/ABI 改动：Aura `rebuild_and_restart_editor` | Aura `create_cpp_module` / `recompile_unreal_project` | 避免通过带 UI 确认弹窗的 MCP 写源码；大改动直接冷重编重启更稳 |
 | **性能分析** | 实时帧/GPU Pass 树/CSV 读取：UE 5.9 `StatsToolset` + `GpuProfilerToolset` + `CsvProfilerToolset` + `MemoryToolset` | 长时 CSV 录制与统计汇总：Aura `start_profiler_capture` / `stop_profiler_capture` / `analyze_profiler_capture` | UE 5.9 覆盖实时单帧与逐帧 CSV 读取（Aura 的 `sample_frame_stats`/`inspect_profiler_capture` 属 `epic_tools_disabled` 已屏蔽） |
 | **知识库与官方指南** | **先查** UE 5.9 `ToolsetRegistry.AgentSkillToolset`（80+ 引擎官方 5.9 Skills） | **再补** Aura `fetch_*_best_practices` / `fetch_understandings` | UE 5.9 内置 Skill 与当前引擎 API 100% 对齐，Aura 指南补充实战坑点与 Python 惯用法 |
@@ -46,7 +46,7 @@
 
 4. **Schema 先行，严禁盲猜参数**
    - 调用 UE 5.9 `unreal_mcp` 严格按 `list_toolsets` → `describe_toolsets` → `describe_tools` → `call_tool`。
-   - 调用 Aura Lazy MCP 工具前，先读 `~/.gemini/antigravity/mcp/antigravity-aura_<server>/<tool>.json` 核对参数名与枚举值。
+   - 调用 Aura Lazy MCP 工具前，先读 `~/.gemini/antigravity/mcp/antigravity-aura_<ue_ins|ue_ed>/<tool>.json` 核对参数名与枚举值。
 
 5. **Graph DSL 严守“小作用域 + 增量 Edit + 统一编译”**
    - 读大图优先按单入口 `Scope`（`EventGraph/EntryName`）读；小修改优先用 `Edit`（传最新 `Revision`）保原布局；即使整段重写用 `Write`，也要限定到目标入口 `Scope`，不要无作用域全图重排。
@@ -72,23 +72,26 @@
 ## 4. 五套端到端“黄金组合拳”Playbook
 
 ### Playbook 1：角色输入 / 移动失灵（如 WASD 无响应）
-1. **静默摸底**：`get_editor_status` → `AssetToolset.FindAssets` 找角色蓝图、PlayerController、IMC → `ObjectToolset.GetProperties` 查 IMC 的 `Mappings` 键位绑定 → `BlueprintDslToolset.Read` 按入口读 `EnhancedInput|` 与 `BeginPlay`（确认是否调用了 `AddMappingContext`）。
+1. **静默摸底**：`ue_ins.get_editor_status` → `AssetToolset.FindAssets` 找角色蓝图、PlayerController、IMC → `ue_ed.get_input_mapping_context_keys` 查键位与 Modifier → `BlueprintDslToolset.Read` 按入口读 `EnhancedInput|` 与 `BeginPlay`（确认是否调用了 `AddMappingContext`）。
 2. **PIE 二分定因**：`start_pie` → `get_player_transform` 记初始坐标 → 依次测 `simulate_key_press("W")` 与 `inject_input_action(IA_Move)` + UE 5.9 `SlateDebugger.SlateDebuggerSubsystem` / `CommonUIToolset` 查焦点路由：
    - 两者都不动 → 移动逻辑 / CharacterMovement / Pawn 占有（Possess）有问题；
    - `inject_input_action` 能动但 `simulate_key_press` 不动 → IMC 未添加到子系统、键位映射错、或 UI / `SetInputModeUIOnly` 抢走了键盘焦点。
    - 测完立即 `stop_pie`。
-3. **备份、修复与回归**：备份 `.uasset` → 用 `BlueprintDslToolset.Edit` 修逻辑或 `ObjectToolset.SetProperties` / `PythonScriptingTools` 补 IMC 映射 → `CompileBlueprint` + `SaveAsset` → `run_verification_sequence` 实测按 W 前后位移变化 → `stop_pie` → 分层汇报。
+3. **备份、修复与回归**：备份 `.uasset` → 用 `BlueprintDslToolset.Edit` 修逻辑或 `ue_ed.add_input_action_to_mapping_context`（先调 `fetch_enhanced_input_skill`）补映射 → `CompileBlueprint` + `SaveAsset` → `run_verification_sequence` 实测按 W 前后位移变化 → `stop_pie` → 分层汇报。
 
 ### Playbook 2：组件偏移 / 材质过曝 / 视觉 Bug（如枪械红外线位置与亮度）
-1. **属性定位**：UE 5.9 `ObjectToolset.GetProperties` + `get_asset_meta`（`Components`）读取挂载 Socket、RelativeLocation/Rotation、以及材质实例的 Emissive/Intensity 参数。
-2. **建立量化基线**：`start_pie`（或编辑态 `take_editor_screenshot` / UE 5.9 `SceneCaptureToolset`）→ `capture_pie_frame` → `measure_image` 量化高亮区域 RGB/像素范围与准星相对偏移 → `stop_pie`。
+1. **属性定位**：`ue_ed.get_blueprint_component_properties` + `ue_ins.get_blueprint_material_properties`（或 UE 5.9 `ObjectToolset.GetProperties`）读取挂载 Socket、RelativeLocation/Rotation、以及材质实例的 Emissive/Intensity 参数。
+2. **建立量化基线**：`start_pie`（或编辑态 `ue_ed.get_objects_verification_screenshot` / UE 5.9 `SceneCaptureToolset`）→ `capture_pie_frame` → `measure_image` 量化高亮区域 RGB/像素范围与准星相对偏移 → `stop_pie`。
 3. **修改与前后对比**：备份原 `.uasset` → 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
 
-### Playbook 3：新建完整玩法子系统（蓝图 + Enhanced Input + UMG/MVVM + 网络同步）
-1. **先拉官方 Skill**：按需加载 UE 5.9 `BlueprintBasicsSkill`、`MVVMWidgetBindingSkill` 及 Aura `fetch_enhanced_input_skill`。
+### Playbook 3：新建完整玩法子系统（架构设计 + 资产命名 + 蓝图/Input/UMG-MVVM/网络同步）
+1. **先设计、定规范（自动协同 UE5 Skills）**：
+   - 若已安装 `ue5-architecture`，先按其流程确定 Actor/Component/Subsystem 职责边界、通信方式（Direct / Interface / Delegate）、DataAsset/DataTable 分层与 Content 目录规划；
+   - 若已安装 `ue5-epic-cpp-standard`，按其资产命名指南确定新资产前缀，若涉及 C++ 接口则遵循 Epic C++ 规范；
+   - 再按需加载 UE 5.9 `BlueprintBasicsSkill`、`MVVMWidgetBindingSkill` 及 Aura `fetch_enhanced_input_skill`。
 2. **声明结构先行**：
    - `BlueprintToolset` 建蓝图/变量/函数图/接口，用 `SetVariableReplication(REP_NOTIFY)` 配状态同步并自动生成 `OnRep_`，用 `SetEventReplication` 配 Server/Multicast RPC；
-   - `create_input_actions` + `ObjectToolset.SetProperties`（或 `PythonScriptingTools`）配输入与 IMC 绑定；
+   - `ue_ed.create_input_actions` + `add_input_action_to_mapping_context` 配输入与 IMC 绑定；
    - `WidgetBlueprintEditorSubsystem` + `MVVMToolset` 建界面与 ViewModel 绑定。
 3. **DSL 填逻辑 + 统一编译 + 双态验收**：
    - `BlueprintDslToolset.Write` 按单入口写入逻辑（用 `; 中文标题` 建注释框）→ 统一 `CompileBlueprint` + `SaveAsset`；
@@ -105,10 +108,11 @@
 
 ### Playbook 5：C++ 源码改造与性能排障
 1. **代码修改与编译分层**：
-   - 排错先读 `/Skills/Engine/unreal-log-triage` 或 `/Skills/Engine/unreal-build-diagnosis`；
+   - 若已安装 `ue5-architecture`（涉及架构重构/BP 迁 C++）与 `ue5-epic-cpp-standard`（编写/修改/Review UE C++），按优先级协同遵守规范；新增 C++ 模块前必须先说明理由与成本并获用户确认；
+   - 编译/日志排错先读 `/Skills/Engine/unreal-log-triage` 或 `/Skills/Engine/unreal-build-diagnosis`；
    - 用 Antigravity 原生文件工具改 `.h`/`.cpp`（改前先备份）；
    - 仅改 `.cpp` 实现体 → `LiveCodingToolset`（秒级热重载）；
-   - 改了 `UCLASS`/`UPROPERTY`/`UFUNCTION` 反射宏、类内存布局或 `.Build.cs` → 用 Aura `rebuild_and_restart_editor` 完整重编重启。
+   - 改了 `UCLASS`/`UPROPERTY`/`UFUNCTION` 反射宏、类内存布局或 `.Build.cs` → 用 Aura `ue_ed.rebuild_and_restart_editor` 完整重编重启。
 2. **性能定位双保险**：
    - 实时开销归因：UE 5.9 `StatsToolset`（Game/Render/RHI/GPU 线程耗时）+ `GpuProfilerToolset`（逐 Pass GPU 开销树）+ `MemoryToolset`；
    - 偶发掉帧/尖刺定位：Aura `start_profiler_capture` → 复现卡顿 → `stop_profiler_capture` → `analyze_profiler_capture` → UE 5.9 `CsvProfilerToolset` 精准定位尖刺帧。

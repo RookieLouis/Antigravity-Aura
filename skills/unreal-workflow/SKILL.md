@@ -1,6 +1,6 @@
 ---
 name: unreal-workflow
-description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DSL 整图编译、Asset/Object 结构化 JSON、MetaSounds/Niagara/PCG/Networking/StateTree/UMG-MVVM 等扩展工具集及引擎内置官方 Skills）配合 Aura 本地 unreal_inspector / unreal_editor 完成 UE 资产勘察、蓝图与系统开发、编译及本地 PIE 验收（除 Autopilot 外零 Aura 额度消耗）。适用于 UE 开发与排错，不用于普通非 UE 软件开发。
+description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DSL 整图编译、Asset/Object 结构化 JSON、MetaSounds/Niagara/PCG/Networking/StateTree/UMG-MVVM 等扩展工具集及引擎内置官方 Skills）配合 Aura 本地 ue_ins / ue_ed（经 Schema 规范化代理透传）完成 UE 资产勘察、蓝图与系统开发、编译及本地 PIE 验收，并自动协同已安装的 ue5-architecture 与 ue5-epic-cpp-standard（除 Autopilot 外零 Aura 额度消耗）。适用于 UE 开发与排错，不用于普通非 UE 软件开发。
 ---
 
 # Unreal 5.9 本地开发工作流（UE 5.9 MCP 优先 + Aura 本地互补）
@@ -9,14 +9,27 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 按需查阅的三份专项参考手册（平时不占上下文，进入专项任务或跨 MCP 协作时按需读取）：
 - UE 5.9 原生 `unreal_mcp` 工具集与引擎内置 80+ 官方 Skill 路径：[UE 5.9 MCP 工具集速查手册](./references/ue59-mcp-toolsets.md)
-- Aura 本地 `unreal_inspector` 与 `unreal_editor` 活跃工具速查与 PIE 套路：[Aura 本地 MCP 工具速查手册](./references/aura-mcp-tools.md)
+- Aura 本地 `ue_ins`（53/53 可调）与 `ue_ed`（106/106 可调）速查与 PIE 套路：[Aura 本地 MCP 工具速查手册](./references/aura-mcp-tools.md)
 - 双套 MCP 重叠能力选型矩阵、跨通道防踩坑铁律、Token 优化与 5 套实战 Playbook：[Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md)
+
+---
+
+## 0. 自动识别与协同已安装的 UE5 规范 Skills
+
+进入实际设计或编码前，自动检查当前会话可用技能列表中是否已安装 `ue5-architecture` 与 `ue5-epic-cpp-standard`（通常来自 `antigravity-ue5-skills` 插件；未安装时不阻塞）：
+
+| 已安装 Skill | 自动触发场景 | 不自动触发（避免过度设计） | 与本 Skill 的协作顺序 |
+| :--- | :--- | :--- | :--- |
+| **`ue5-architecture`** | 新系统规划、Content 目录规划与资产归类、多个 Actor/Component/Subsystem 职责边界、跨系统通信（Interface / Delegate / Mediator）、DataAsset/DataTable 数据驱动、Blueprint → C++ 迁移、架构审查 | 普通语法解释、单点 Bug 修复、简单属性修改、仅添加日志 | **第一步（先设计）**：先用本 Skill 的只读 MCP 核实现状，再按 `ue5-architecture` 确定职责分工与目录方案 |
+| **`ue5-epic-cpp-standard`** | 编写/修改/重构/Debug/Review UE C++（`.h`/`.cpp`、`UCLASS`/`USTRUCT`/`UPROPERTY`/`UFUNCTION`、UE API），或规划/命名/审查 UE Content 资产名称与前缀 | 不涉及资产命名的纯 Blueprint 节点配置或美术微调 | **第二步（定规范）**：C++ 编码与资产命名严格遵循其规范与优先级；随后由本 Skill 经本地 MCP 落地、编译并 PIE 验收 |
+
+> **项目级决策提醒**：新增 C++ 模块（`create_cpp_module`）属于项目级决策，先按 `ue5-architecture` 说明理由和成本，经用户确认后再执行，绝不顺带新增。
 
 ---
 
 ## 1. 核心架构升级：UE 5.9 `unreal_mcp` 优先三大范式
 
-本插件接入 3 个纯本地 MCP：`unreal_mcp`（UE 5.9 原生 `http://127.0.0.1:8000/mcp`）、`unreal_inspector`（Aura 本地只读）与 `unreal_editor`（Aura 本地编辑与 PIE 验证，已屏蔽全部云端 `*_agent` 与云端生成工具）。
+本插件接入 3 个纯本地 MCP：`unreal_mcp`（UE 5.9 原生 `http://127.0.0.1:8000/mcp`）、`ue_ins`（Aura 本地只读，53/53 工具）与 `ue_ed`（Aura 本地编辑与 PIE 验证，106/106 工具；两者均经 `scripts/mcp-schema-proxy.mjs` 规范化透传并屏蔽全部云端 `*_agent`、云端生成工具及离线不可用的 `"route": "epic"` 代理存根）。
 
 **调度优先级**：凡 UE 5.9 `unreal_mcp` 原生提供的三大升级能力，**一律优先调用 `unreal_mcp`**，速度更快、事务更可靠、上下文更省；严格遵守 **`list_toolsets` → `describe_toolsets` → `describe_tools` → `call_tool`**，**严禁跳过 `describe_tools` 猜参数名**。
 
@@ -56,11 +69,12 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
   - **Networking / Replication**：`BlueprintToolset`（`SetVariableReplication` 支持 `REP_NOTIFY` 自动生成 `OnRep_`、`SetEventReplication` 配 RPC、`SetClassSettings`）+ `ObjectToolset` 读写复制属性 + `RewindDebuggerToolset` 排查网络/状态回放
   - **AI / Gameplay / UI / 动画 / 性能**：`StateTreeToolset`、`BehaviorTreeToolset`、`EnvironmentQueryToolset`、`GASToolsets.*`、`GameplayTagsToolset`、`NavMeshToolset`、`WidgetBlueprintEditorSubsystem`、`MVVMToolset`、`CommonUIToolset`、`ControlRigTools`、`IKRigEditor.*`、`PerfToolset.*`、`SceneCaptureToolset`、`LiveCodingToolset`、`AutomationTestToolset`、`Engine.ConsoleSubsystem`、`Engine.LogSubsystem`
 
-### 与 Aura 本地 MCP 的互补分工
-- **优先使用 Aura 本地工具的场景（同样 0 额度，完整实测可用工具清单与组合套路见 [Aura 本地 MCP 工具速查手册](./references/aura-mcp-tools.md)）**：
-  - 编辑器存活检查：`unreal_inspector.get_editor_status`
-  - 一轮式 PIE 复合验证与轨迹录制：`unreal_editor.run_verification_sequence`、`start_state_recording` / `stop_state_recording`、`survey_pie_scene`、`pie_scene_edit`、`render_widget`、`measure_image`
-  - 全量 C++ 重编重启编辑器：`unreal_editor.rebuild_and_restart_editor`
+### 与 Aura 本地 MCP（`ue_ins` / `ue_ed`）的互补分工
+- **优先使用 Aura 本地工具的场景（同样 0 额度，完整 53 + 106 可调工具清单与组合套路见 [Aura 本地 MCP 工具速查手册](./references/aura-mcp-tools.md)）**：
+  - 编辑器存活检查：`ue_ins.get_editor_status`
+  - 一轮式 PIE 复合验证与轨迹录制：`ue_ed.run_verification_sequence`、`start_state_recording` / `stop_state_recording`、`survey_pie_scene`、`pie_scene_edit`、`render_widget`、`measure_image`、`get_objects_verification_screenshot`
+  - 蓝图/输入快速查改：`ue_ed.get_input_mapping_context_keys`、`add_input_action_to_mapping_context`、`get_blueprint_component_properties`、`edit_blueprint`、`tidy_blueprint_graph`
+  - 全量 C++ 重编重启编辑器：`ue_ed.rebuild_and_restart_editor`
   - 补充查阅 Aura 内置指南：`fetch_*_best_practices` / `fetch_understandings`
 - **C++ 与文本文件**：直接用 Antigravity 原生文件工具读写，热重载用 `LiveCodingToolset`（或 `trigger_live_coding`）。
 
