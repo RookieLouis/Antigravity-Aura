@@ -19,15 +19,16 @@
 | **MetaSounds / Niagara / PCG / StateTree / Sequencer / ControlRig / IKRig** | UE 5.9 对应原生 Toolsets + 引擎内置 `AgentSkillToolset` | Aura `lock_vfx_plan` / `lock_edit_plan` / `fetch_niagara_skill` / `fetch_audio_skill` | UE 5.9 工具粒度和官方技能覆盖最全（如 Niagara 46 工具、PCG 75 工具、StateTree 49 工具、MetaSound 列表批建） |
 | **关卡 Actor 读写** | 编辑态：UE 5.9 `LevelToolset` / `ActorToolset` / `WorldPartitionBlueprintLibrary`<br>PIE 活体场景：Aura `survey_pie_scene` / `pie_scene_edit` | 互为补充 | 编辑态全走 UE 5.9 原生工具（Aura 的 `find_level_actors`/`edit_level_actors` 属 `epic_tools_disabled` 已屏蔽）；PIE 运行时批改用 Aura `pie_scene_edit` |
 | **UV 展开、贴图烘焙与本地法线** | Aura `check_uv_mapping` / `auto_uv` / `bake_*` / `derive_normal_map` | UE 5.9 `StaticMeshToolset` / `TextureToolset` | Aura 封装了完整的 Modeling Mode AutoUV + Bake 与纯本地无 AI 法线派生 |
-| **PIE 实机自动化验收与视觉测量** | Aura `run_verification_sequence`、`survey_pie_scene`、`inject_input_action`、`start_state_recording`、`start_pie_recording` / `record_burst`、`capture_pie_frame`、`measure_image` | UE 5.9 `EditorAppToolset` + `InputToolset` + `SceneCaptureToolset` + `RewindDebuggerToolset` | Aura 一轮复合验证与像素测量省往返；UE 5.9 强在 Rewind Debugger 时间轴与 Visual Logger 回放 |
-| **编辑器 Python 批处理** | 跨多资产串联与大结果聚合：UE 5.9 `PythonScriptingTools`（脚本内直接调 `call_tool`） | 单步只读/写入：Aura `ue_ins.execute_unreal_python_readonly` / `ue_ed.execute_unreal_python` | `PythonScriptingTools` 把几十次 MCP 往返压缩为 1 次并在进程内过滤降噪；轻量只读探查也可直接用 Aura `execute_unreal_python_readonly` |
-| **C++ 源码与编译** | 读写代码：Antigravity 原生文件工具<br>函数体热重载：UE 5.9 `LiveCodingToolset`（或 `trigger_live_coding`）<br>头文件反射/ABI 改动：Aura `rebuild_and_restart_editor` | Aura `create_cpp_module` / `recompile_unreal_project` | 避免通过带 UI 确认弹窗的 MCP 写源码；大改动直接冷重编重启更稳 |
-| **性能分析** | 实时帧/GPU Pass 树/CSV 读取：UE 5.9 `StatsToolset` + `GpuProfilerToolset` + `CsvProfilerToolset` + `MemoryToolset` | 长时 CSV 录制与统计汇总：Aura `start_profiler_capture` / `stop_profiler_capture` / `analyze_profiler_capture` | UE 5.9 覆盖实时单帧与逐帧 CSV 读取（Aura 的 `sample_frame_stats`/`inspect_profiler_capture` 属 `epic_tools_disabled` 已屏蔽） |
+| **PIE 实机自动化验收与视觉测量** | **按 Token Efficiency 与产出最大化自由择优**：<br>• **本地 PIE 代理（0 额度）**：Neon 驱动 Aura `ue_ed` 本地 PIE 工具链（`start_pie`、`run_verification_sequence`、`capture_pie_frame`、`start_pie_recording`、`measure_image`、`stop_pie`）<br>• **云端 Autopilot（按需）**：Aura `ue_ed.verification_agent` | **补充回退**：UE 5.9 `RewindDebuggerToolset` / `UMGDebuggerSubsystem` / `CommonUIToolset`（`ue_ed` 不可用时才回退 `StartPIE`） | 定点回归、输入/位移/数值校验、连续多次 PIE 启停与逐像素调参优先本地 `ue_ed` 套件（秒级闭环、Token 省、不锁物理键鼠）；长链路自主探索 Playtest 或需独立云端 `<Video>` 报告时按需调用 `verification_agent`（额度不足/报错自动回退本地） |
+| **Fab 资产检索与安装** | UE 5.9 `FabToolset.FabToolset`（搜索市场/个人库并直接安装免费或已购资产进编辑器） | Aura `ue_ed.search_fab` / `add_fab_asset_to_project`（仅打开浏览器） | UE 5.9 `FabToolset` 直连用户 Fab 会话且支持一键安装 `unreal-engine`/`glb`/`fbx`/`metahuman`；展示必原样附带 `fabUrl` |
+| **编辑器 Python 批处理与自动化沉淀** | 批量资产/场景处理、规范巡检、跨工具链协同与结果聚合：UE 5.9 `PythonScriptingTools`（`read_me` → `search_symbols`/`get_symbol` → `execute_python` 内调 `call_tool`） | 单步只读/写入：Aura `ue_ins.execute_unreal_python_readonly` / `ue_ed.execute_unreal_python` | UE 5.9 覆盖音频/MetaSounds/建模/物理/Niagara/材质/PCG/网络/UI/Sequencer/动画全领域 Python API，适合沉淀确定性、可复用的团队自动化脚本 |
+| **C++ 源码与编译** | 读写代码：Antigravity 原生文件工具<br>函数体快速热重载：Aura `ue_ed.trigger_live_coding`（秒级，不跨重启）<br>持久落盘主 DLL / 头文件与 `.Build.cs` 改动：Aura `ue_ed.rebuild_and_restart_editor` | Aura `create_cpp_module` / `recompile_unreal_project` | 避免通过带 UI 确认弹窗的 MCP 写源码；UE 5.9 `unreal_mcp` 的 `LiveCodingToolset` 存在 `Tool not found` 路由问题；Live Coding 补丁重启即失，需持久生效务必走 `rebuild_and_restart_editor` 更新磁盘主 DLL |
+| **性能分析与 Insights 巡检** | 实时帧/GPU Pass 树/CSV 聚合：UE 5.9 `StatsToolset` + `GpuProfilerToolset` + `CsvProfilerToolset` + `MemoryToolset`<br>客户端 Trace 会话管理：按需接入 UE 5.9 `UnrealInsightsMCP.exe` | 长时 CSV 录制与统计汇总：Aura `start_profiler_capture` / `stop_profiler_capture` / `analyze_profiler_capture` | 覆盖「自动采集 Trace/CSV → 结合代码上下文根因分析 → 沉淀团队性能巡检模板与 CI/CD 回归」全闭环（Aura 的 `sample_frame_stats`/`inspect_profiler_capture` 属 `epic_tools_disabled` 已屏蔽） |
 | **知识库与官方指南** | **先查** UE 5.9 `ToolsetRegistry.AgentSkillToolset`（80+ 引擎官方 5.9 Skills） | **再补** Aura `fetch_*_best_practices` / `fetch_understandings` | UE 5.9 内置 Skill 与当前引擎 API 100% 对齐，Aura 指南补充实战坑点与 Python 惯用法 |
 
 ---
 
-## 2. 跨 MCP 协作 6 条铁律（防脏状态、防锁死、防翻车）
+## 2. 跨 MCP 协作 7 条铁律（防脏状态、防锁死、防翻车）
 
 1. **跨通道切换写同一资产前，必须先编译并保存**
    - 切忌刚用 UE 5.9 `BlueprintDslToolset.Edit` 改完蓝图还没编译落盘，转头又用 Aura `edit_blueprint` 改同一个蓝图（反之亦然）。
@@ -48,13 +49,19 @@
    - 调用 UE 5.9 `unreal_mcp` 严格按 `list_toolsets` → `describe_toolsets` → `describe_tools` → `call_tool`。
    - 调用 Aura Lazy MCP 工具前，先读 `~/.gemini/antigravity/mcp/antigravity-aura_<ue_ins|ue_ed>/<tool>.json` 核对参数名与枚举值。
 
-5. **Graph DSL 严守“小作用域 + 增量 Edit + 统一编译”**
+5. **Graph DSL 严守“小作用域 + 增量 Edit + 统一编译 + 防重建/防遗漏”**
    - 读大图优先按单入口 `Scope`（`EventGraph/EntryName`）读；小修改优先用 `Edit`（传最新 `Revision`）保原布局；即使整段重写用 `Write`，也要限定到目标入口 `Scope`，不要无作用域全图重排。
+   - **警惕 `full-rebuild path` 重建风险**：若 `BlueprintDslToolset.Edit` 返回 `full-rebuild path` 警告（例如某入口与同图其他入口共享节点）且图内存在 `goto` 或原本不合流到 `if` 后续语句的分支，全量重建可能将该分支末尾错误接入后续语句，导致运行时 `Infinite script recursion`。遇此警告不得直接信任重建结果，应还原资产并改用 `BlueprintToolset` 节点级原地替换（`FindNodes` → `GetNodeInfos` → `CreateNode` → `ConnectPins` → `DeleteNode`）。
+   - **删除旧成员与清理硬依赖两步兜底**：`BlueprintDslToolset.Read` 仅序列化入口可达子图（不会暴露断开的孤立死节点），且对含 `Debug Key` / `Get IA_*` 等未解析节点的蓝图整资产 `Read` 会直接报错。因此：① 删除函数/变量前，跨蓝图排查调用点必须以 `BlueprintToolset.FindNodes` + 全量引用方 `CompileBlueprint` 兜底，绝不把 `Read` 报错跳过当作“无调用”；② 清空蓝图逻辑以切断硬依赖后，务必用 `BlueprintToolset.FindNodes` 扫清 `EventGraph` 中的孤立死节点，再调 `AssetToolset.GetDependencies` 确认脏引用已清零。
    - 一次逻辑任务内的所有声明（变量/函数/接口）与图体改动全部完成后，最后统一 `CompileBlueprint` 一次。
 
 6. **零额度与备份红线不妥协**
    - 修改任何 `.uasset` / 源码 / 配置前，先备份受影响文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（绝不放进 `Content/`）。
    - 绝不试图绕过 `AURA_MCP_HIDDEN_TOOLS` 调用云端付费代理，也绝不绕过 Aura 宿主鉴权强连内部私有端点；Autopilot 运行期间禁止对同一工程执行任何写入。
+
+7. **修改 `MaterialParameterCollection`（MPC）严禁覆盖参数 `Id`（GUID）**
+   - `UMaterialExpressionCollectionParameter` 按 `ParameterId`（GUID）而非参数名绑定 MPC；若用 Python 重建 `scalar_parameters` / `vector_parameters` 数组，会生成新的随机 GUID，编辑器重启后引用该 MPC 的材质将全部失联（`ParameterName = None`）并触发 SM6 编译失败回退 `DefaultMaterial`。
+   - 修改 MPC 默认值优先用 `EditorToolset.ObjectToolset.SetProperties` 定点写下标路径（如 `scalarParameters[i].defaultValue`），若整组写回务必原样携带既有 `id`；修改保存后对引用材质执行 `ReloadAsset` + `MaterialToolset.Recompile`，并用 `Engine.LogSubsystem` 检查 `LogMaterial` 确认零编译失败。
 
 ---
 
@@ -64,24 +71,30 @@
 - **蓝图探索先目录后入口**：先 `BlueprintToolset.ListGraphs` / `ListEvents` / `ListFunctions`（或 `get_asset_meta`）锁定目标函数/事件，再按 `GraphName/EntryName` 精准读 DSL，避免一次把几千行 EventGraph 灌进上下文。
 - **PIE 验证合并往返**：能用一次 `run_verification_sequence` 跑完的“输入 → 等待 → 读状态 → 抓帧”，就不要拆成 6 次串行工具调用。
 - **结构优先于截图**：验 UMG 优先用 `ui_snapshot`（轻量文本树+几何）；验位移/朝向/状态优先用 `get_player_transform` / `start_state_recording`；只有在验渲染效果、材质亮度、遮挡、准星/激光偏移时才抓帧并配合 `measure_image` 量化，录屏后用 `attach_pie_frames` 按需抽关键帧。
-- **批量操作下沉到编辑器内 Python**：涉及超过 3 个资产的批量排查或同构修改，用 UE 5.9 `PythonScriptingTools` 写一段短脚本在编辑器内部调 `call_tool` 完成，并只把精简 JSON 汇总返回给模型。
+- **批量操作下沉到编辑器内 Python**：涉及超过 3 个资产的批量排查或同构修改，用 UE 5.9 `PythonScriptingTools` 写一段短脚本在编辑器内部调 `call_tool` 完成，并只把精简 JSON 汇总返回给模型。注意 Unreal Python 中 `unreal.Rotator(roll, pitch, yaw)` 位置参数顺序与 C++ `FRotator(Pitch, Yaw, Roll)` 相反，构造旋转量务必使用关键字参数 `unreal.Rotator(pitch=..., yaw=..., roll=...)` 并在修改后回读校验。
 - **静默探活**：确认编辑器连接优先用 `get_editor_status`（零副作用），需要读取当前选中项时才调用 `get_unreal_context`（后者可能导出预览截图）。
 
 ---
 
-## 4. 五套端到端“黄金组合拳”Playbook
+## 4. 六套端到端“黄金组合拳”Playbook
 
 ### Playbook 1：角色输入 / 移动失灵（如 WASD 无响应）
-1. **静默摸底**：`ue_ins.get_editor_status` → `AssetToolset.FindAssets` 找角色蓝图、PlayerController、IMC → `ue_ed.get_input_mapping_context_keys` 查键位与 Modifier → `BlueprintDslToolset.Read` 按入口读 `EnhancedInput|` 与 `BeginPlay`（确认是否调用了 `AddMappingContext`）。
-2. **PIE 二分定因**：`start_pie` → `get_player_transform` 记初始坐标 → 依次测 `simulate_key_press("W")` 与 `inject_input_action(IA_Move)` + UE 5.9 `SlateDebugger.SlateDebuggerSubsystem` / `CommonUIToolset` 查焦点路由：
-   - 两者都不动 → 移动逻辑 / CharacterMovement / Pawn 占有（Possess）有问题；
-   - `inject_input_action` 能动但 `simulate_key_press` 不动 → IMC 未添加到子系统、键位映射错、或 UI / `SetInputModeUIOnly` 抢走了键盘焦点。
+1. **先查日志排除宿主层拦截（高发坑点）**：先查 `Saved/Logs/<Project>.log` 或 `Engine.LogSubsystem` 中的 `LogAura.*Autopilot`、`LogAuraGamerMedia` 与 `LogWindowsTextInputMethodSystem`：
+   - 若日志出现 `LogAura: [Autopilot] While the run plays, your keyboard, mouse and gamepads don't reach the game...` 且伴随 `MouseCaptureMode -> NoCapture` / `MouseLockMode -> DoNotLock`，说明云端 Autopilot 后台录制尚未收尾（强制拦截所有手动 PIE 物理键鼠，连英文输入法也会失效），等待 `LogAuraGamerMedia: Recording stopped` 或重启编辑器即可恢复；
+   - 若频繁出现中文 TSF/IMM32 输入法激活（如 `简体中文(中国大陆) - 微软拼音 (TSF IME)`），重点排查是否被 Windows IME 吞掉 `WM_KEYDOWN`，以及项目 IME 防护 C++ 代码是否只做过 Live Coding 热补丁而未编译进主 DLL（对比 `.cpp` 与 `Binaries/Win64/UnrealEditor-<Module>.dll` 修改时间）。
+2. **静默摸底**：`ue_ins.get_editor_status` → `AssetToolset.FindAssets` 找角色蓝图、PlayerController、IMC → `ue_ed.get_input_mapping_context_keys` 查键位与 Modifier → `BlueprintDslToolset.Read`（含 `Debug Key`/`Get IA_*` 拒读时退回 `ue_ins.get_asset_graph`）按入口读 `IA_Move` 与 `BeginPlay`（确认 `AddMappingContext`、`SetInputMode_GameOnly`、`MaxWalkSpeed`）。
+3. **PIE 三分定因**：`start_pie` → `get_player_transform` 记初始坐标 → 单次 `run_verification_sequence` 依次测 `simulate_key_press("W")` 与 `inject_input_action(IA_Move)` + `ui_snapshot` / `SlateDebugger.SlateDebuggerSubsystem` / `CommonUIToolset` 查焦点路由：
+   - **两者都不动** → 移动逻辑 / `CharacterMovement` / 碰撞卡死 / Pawn 占有（Possess）有问题；
+   - **`inject_input_action` 能动但 `simulate_key_press` 不动** → IMC 未添加到子系统、键位映射错、或 UI / `SetInputModeUIOnly` 抢走了键盘焦点；
+   - **两者都能动，但用户物理键盘 WASD 不动** → 宿主/系统层拦截（Aura `[Autopilot]` 后台录制未收尾、Windows 中文 IME 吞键、主 DLL 过旧未含 IME 防护、或视口未获焦）。
    - 测完立即 `stop_pie`。
-3. **备份、修复与回归**：备份 `.uasset` → 用 `BlueprintDslToolset.Edit` 修逻辑或 `ue_ed.add_input_action_to_mapping_context`（先调 `fetch_enhanced_input_skill`）补映射 → `CompileBlueprint` + `SaveAsset` → `run_verification_sequence` 实测按 W 前后位移变化 → `stop_pie` → 分层汇报。
+4. **备份、修复与回归**：备份受影响 `.uasset` 或 C++ 源码 → 修复逻辑/映射/IME 防护（C++ 需持久化交付时调用 `ue_ed.rebuild_and_restart_editor` 更新磁盘主 DLL）→ `run_verification_sequence` 实测 W/A/S/D 四向位移（涉及 IME 防护时额外连测两次 PIE 确认解除与恢复日志成对且无泄漏）→ `stop_pie` → 分层汇报。
 
 ### Playbook 2：组件偏移 / 材质过曝 / 视觉 Bug（如枪械红外线位置与亮度）
-1. **属性定位**：`ue_ed.get_blueprint_component_properties` + `ue_ins.get_blueprint_material_properties`（或 UE 5.9 `ObjectToolset.GetProperties`）读取挂载 Socket、RelativeLocation/Rotation、以及材质实例的 Emissive/Intensity 参数。
-2. **建立量化基线**：`start_pie`（或编辑态 `ue_ed.get_objects_verification_screenshot` / UE 5.9 `SceneCaptureToolset`）→ `capture_pie_frame` → `measure_image` 量化高亮区域 RGB/像素范围与准星相对偏移 → `stop_pie`。
+1. **属性与着色器定位**：先查 `Engine.LogSubsystem(logCategory="LogMaterial")` 排除材质编译失败回退 `DefaultMaterial`（尤其是引用了 MPC 的材质），再用 `ue_ed.get_blueprint_component_properties` + `ue_ins.get_blueprint_material_properties`（或 UE 5.9 `ObjectToolset.GetProperties`）读取挂载 Socket、RelativeLocation/Rotation、以及材质实例 / MPC 参数。
+2. **建立基线与实机验收（按 Token 效率自由择优）**：
+   - 逐像素调参、组件坐标对齐与快速前后对比，优先由 Neon 驱动 `ue_ed` 本地 PIE 套件：`start_pie` → `run_verification_sequence`（含 `set_player_transform` / `inject_input_action` / `capture_pie_frame`）→ `stop_pie` → `measure_image` 裁切并量化高亮区域 RGB/像素范围与准星相对偏移；
+   - 需多视角综合验收、长链路玩法联动或独立 `<Video>` 录像报告时，保存资产、保持 PIE 关闭且不提前截图，直接调用 `ue_ed.verification_agent` 由云端 Autopilot 验收并产出 `VERDICT`（额度受限时自动回退本地）。
 3. **修改与前后对比**：备份原 `.uasset` → 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
 
 ### Playbook 3：新建完整玩法子系统（架构设计 + 资产命名 + 蓝图/Input/UMG-MVVM/网络同步）
@@ -106,16 +119,28 @@
    - StateTree：`StateTreeToolset` 编辑状态、任务、条件与过渡后 `compile`。
 3. **视觉/数据验收**：用 UE 5.9 `SceneCaptureToolset` / `Engine.LogSubsystem` 验证结果。
 
-### Playbook 5：C++ 源码改造与性能排障
+### Playbook 5：C++ 源码改造与性能分析 / Insights 巡检闭环
 1. **代码修改与编译分层**：
    - 若已安装 `ue5-architecture`（涉及架构重构/BP 迁 C++）与 `ue5-epic-cpp-standard`（编写/修改/Review UE C++），按优先级协同遵守规范；新增 C++ 模块前必须先说明理由与成本并获用户确认；
    - 编译/日志排错先读 `/Skills/Engine/unreal-log-triage` 或 `/Skills/Engine/unreal-build-diagnosis`；
    - 用 Antigravity 原生文件工具改 `.h`/`.cpp`（改前先备份）；
-   - 仅改 `.cpp` 实现体 → `LiveCodingToolset`（秒级热重载）；
-   - 改了 `UCLASS`/`UPROPERTY`/`UFUNCTION` 反射宏、类内存布局或 `.Build.cs` → 用 Aura `ue_ed.rebuild_and_restart_editor` 完整重编重启。
-2. **性能定位双保险**：
-   - 实时开销归因：UE 5.9 `StatsToolset`（Game/Render/RHI/GPU 线程耗时）+ `GpuProfilerToolset`（逐 Pass GPU 开销树）+ `MemoryToolset`；
-   - 偶发掉帧/尖刺定位：Aura `start_profiler_capture` → 复现卡顿 → `stop_profiler_capture` → `analyze_profiler_capture` → UE 5.9 `CsvProfilerToolset` 精准定位尖刺帧。
+   - 调试期仅改 `.cpp` 实现体 → 优先用 Aura `ue_ed.trigger_live_coding` 秒级热重载（注：UE 5.9 `unreal_mcp` 的 `LiveCodingToolset` 存在 `Tool not found` 路由问题；若在热重载补丁里调用未静态链接的系统 Win32 API 如 `user32.dll`/`imm32.dll`/`msctf.dll`，应通过 `GetModuleHandleW` + `GetProcAddress` 动态解析并避免在 `HideWindowsPlatformTypes.h` 之后使用 `FALSE` 宏）；
+   - **重要**：Live Coding 仅生成临时 `.patch_N.exe`，**重启编辑器后即失效**；凡需跨重启持久生效的 C++ 交付，以及改了 `UCLASS`/`UPROPERTY`/`UFUNCTION` 反射宏、类内存布局或 `.Build.cs` 时，必须调用 Aura `ue_ed.rebuild_and_restart_editor` 完整重编并核对 `Binaries/Win64/UnrealEditor-<Module>.dll` 时间戳已更新，随后在重启后的新进程中做一次零热补丁回归。
+2. **三段式性能工程闭环（让优化经验沉淀为团队可复用能力）**：
+   - **① 自动化数据与 Trace 采集**：实时定位瓶颈线程与 Pass 用 UE 5.9 `StatsToolset`（`GetFrameTimings` / `GetFrameTree`）+ `GpuProfilerToolset.TriggerGPUProfile` + `MemoryToolset.GetProcessMemory`；长时卡顿用 Aura `start_profiler_capture` → 复现场景 → `stop_profiler_capture`；若项目接入 **Insights MCP**（`UnrealInsightsMCP.exe`），则通过指令连接运行中的客户端控制 Trace 抓取与会话管理。
+   - **② 结合源码上下文辅助根因分析**：用 UE 5.9 `CsvProfilerToolset`（`GetCsvInfo` → `TopStats` → `ReduceStat` 看 P95/P99 → `ReadStatValues` 定位尖刺帧）或 Insights Timing/Memory 数据，对照对应蓝图 Graph DSL / C++ 源码给出精确优化建议。
+   - **③ 沉淀团队性能巡检与 CI/CD 回归模板**：将关键预算指标（帧耗时、Game/Render/GPU 上限、DrawCall、内存峰值、LOD/Shader 检查）整理为项目内可复用 Python 巡检脚本与阈值配置，配合 `/Skills/Engine/unreal-headless-run` 接入日常性能回归。
+
+### Playbook 6：Python 自动化管线与批量规范巡检（含 Fab 资产引入）
+1. **先查 API 与规范，杜绝盲写**：
+   - 若涉及资产命名规范检查，协同读取已安装的 `ue5-epic-cpp-standard` 资产命名指南；若涉及目录规划，协同读取 `ue5-architecture` 的目录规范；
+   - 首次调用 `PythonScriptingTools.execute_python` 前先调 `read_me`，不熟悉的 UE 5.9 API（音频、MetaSounds、建模、物理、Niagara、材质、PCG、网络、UI、Sequencer、动画等）先用 `search_symbols` / `get_symbol` 核实真实签名（构造旋转量务必使用关键字参数 `unreal.Rotator(pitch=..., yaw=..., roll=...)`）。
+2. **先 Dry-Run 审计，再备份与批处理执行**：
+   - 批量操作（命名校验、材质替换、LOD 检查、关卡批量清理、元数据/标签补全）**先跑只读 Dry-Run** 输出命中清单与影响面；
+   - 确认范围并按约定备份受影响资产后，通过单段 `execute_python`（可内部组合 `call_tool`）确定性执行并只返回精简 JSON 统计结果。
+3. **沉淀复用脚本与跨工具链协同**：
+   - 对高频重复流程，经用户同意将脚本沉淀到项目受控脚本目录（如 `Tools/UnrealAutomation/`，绝不放进 `Content/`），便于手动一键复用或结合 `/Skills/Engine/unreal-headless-run` 接入 CI/CD；
+   - 如任务需要引入外部素材，优先走 UE 5.9 `FabToolset.FabToolset`（`SearchFabMyLibrary` / `SearchFabListings` → `GetFabListingDetails` → 用户确认后 `InstallFabListing`），报告必原样保留 `fabUrl`。
 
 ---
 
@@ -127,8 +152,14 @@
 | Aura 工具报错或操作落到错误工程 | 调 `get_editor_status` 与 `AssetToolset.GetAssetContentRoots` 核对当前活动工程；确认本机未同时开启多个 UE 编辑器实例 |
 | 编辑工具被拒（提示 PIE 中或只读） | 调 `is_pie_active` 检查是否忘记退出 PIE，先 `stop_pie` 再执行资产/关卡写入 |
 | `BlueprintDslToolset.Edit` 报 stale Revision 或 `[unknown-pin]` | 重新 `Read` 拿最新 `Revision`；用 `FindNodeReferences` + `Schema` 校验精准调用头与引脚名，切勿把面板显示名写进 DSL |
+| `BlueprintDslToolset.Edit` 提示 `full-rebuild path` 后运行时报 `Infinite script recursion` 或分支连线异常 | 共享节点触发全图重建时可能错误合流 `goto` / 非合流分支；立即从备份还原并 `ReloadAsset`，改用 `BlueprintToolset` 节点级替换（`FindNodes` → `GetNodeInfos` → `CreateNode` → `ConnectPins` → `DeleteNode`） |
+| `BlueprintDslToolset.Read` 返回空但 `GetDependencies` 仍残留旧蓝图硬依赖 | `Read` 不显示无入口孤立死节点；用 `BlueprintToolset.FindNodes` 列出 `EventGraph` 全部节点并 `DeleteNode` 清理孤立节点，重新 `CompileBlueprint` + `SaveAsset` 后复查 `GetDependencies` |
 | 蓝图已改但 PIE 行为毫无变化 | 依次排查：① 是否执行了 `CompileBlueprint` + `SaveAsset`；② 关卡里摆放的 Actor 实例是否覆盖了 CDO 默认值（查 `ObjectToolset.GetProperties` / `ResetProperties`）；③ 子类蓝图是否覆写了同名事件或属性 |
 | `simulate_key_press` 没反应 | 先用 UE 5.9 `SlateDebugger.SlateDebuggerSubsystem` / `CommonUIToolset` 查是否被 UI 劫持焦点，再用 Aura `inject_input_action` 绕过按键映射做二分定因 |
+| PIE 模拟按键能动，但用户物理键盘 WASD（甚至英文键盘）全部没反应 | ① 先搜日志 `LogAura.*Autopilot` 与 `LogAuraGamerMedia`：若见 `While the run plays, your keyboard, mouse and gamepads don't reach the game` + `NoCapture`，说明云端 Autopilot 后台录制未收尾，等 `Recording stopped` 或重启编辑器；② 否则查 `LogWindowsTextInputMethodSystem`（中文 IME 吞键）与主 DLL 时间戳（确认 IME 防护代码已持久化编入 DLL） |
+| 之前改好的 C++ 功能重启 UE 后“回退失效” | 对比 `.cpp` 与 `Binaries/Win64/UnrealEditor-<Module>.dll` 的 `LastWriteTime`：若 DLL 更旧且存在 `*.patch_0.exe`，说明上次只跑了 Live Coding 未持久落盘，执行 `ue_ed.rebuild_and_restart_editor` 重编主 DLL |
+| `unreal_mcp` 调 `LiveCodingToolset.*` 报 `Tool ... not found` | 当前 UE 5.9 `call_tool` 对该 Toolset 存在路由问题，直接改用 `ue_ed.trigger_live_coding`（调试热重载）或 `ue_ed.rebuild_and_restart_editor`（持久化重编） |
+| 材质/贴花退化为灰白默认网格（`DefaultMaterial`）或 `CollectionParameter` 呈 `None` | 查 `Engine.LogSubsystem(LogMaterial)` 是否报 `Failed to compile Material`；若近期改过 `MPC`，用 `ObjectToolset.GetProperties` 核对 `scalarParameters`/`vectorParameters` 的 `id`（GUID）是否与引用材质中的 `ParameterId` 一致，恢复原 GUID 后对引用材质执行 `ReloadAsset` + `Recompile` |
 
 ---
 

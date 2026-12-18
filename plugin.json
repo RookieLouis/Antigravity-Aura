@@ -1,8 +1,8 @@
 {
   "name": "antigravity-aura",
   "displayName": "Antigravity-Aura",
-  "version": "0.3.0",
-  "description": "接入本地 UE 5.9 原生 unreal_mcp 与经 Stdio Schema 代理规范化透传的 Aura 本地 ue_ins / ue_ed MCP（除 Autopilot 外零 Aura 额度消耗），提供 UE 开发工作流、硬红线规则、UE5 架构与 C++ 规范 Skill 自动协同、Antigravity-Aura 诊断及对话管理技能。",
+  "version": "0.3.1",
+  "description": "接入本地 UE 5.9 原生 unreal_mcp（GraphDSL、Asset/Object JSON、Python 自动化底座、FabToolset、Insights/性能巡检及全领域工具集）与经 Stdio Schema 代理透传的 Aura 本地 ue_ins / ue_ed MCP（除 Autopilot 外零 Aura 额度消耗），自动协同 ue5-architecture 与 ue5-epic-cpp-standard。",
   "author": {
     "name": "RookieLouis",
     "url": "https://github.com/RookieLouis"

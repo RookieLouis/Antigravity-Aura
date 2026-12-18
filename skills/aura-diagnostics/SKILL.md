@@ -16,7 +16,7 @@ description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp 与 Aura 本地 ue_
 
 ### 2. Schema 同步与 64 字符命名预算层
 - 检查 `~/.gemini/antigravity/mcp/antigravity-aura_*/` 下的同步 `.json` 数量与内容：
-  - 正常预期：`unreal_mcp` = **4**、`ue_ins` = **53**、`ue_ed` = **106**，且 **0 个工具出现 `"parameters": null`**。
+  - 正常预期：`unreal_mcp` = **4**、`ue_ins` = **53**、`ue_ed` = **107**（含已放行的云端 Autopilot `verification_agent`），且 **0 个工具出现 `"parameters": null`**。
 - 若某个工具出现 `"parameters": null` 或调用报 `tool ... is not enabled`：
   1. 核对前缀总长 `len("mcp_<plugin>_<server>_<tool>") <= 64`（`antigravity-aura_ue_ins` 留给工具名最多 36 字符，`antigravity-aura_ue_ed` 最多 37 字符）；
   2. 核对 `mcp_config.json` 是否正确通过 `node .../scripts/mcp-schema-proxy.mjs --max-name-len <36|37> -- ...` 启动，且 `node` 在 `PATH` 中可用；
@@ -26,7 +26,7 @@ description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp 与 Aura 本地 ue_
 - 确认 `mcp_config.json` **未接入** `aura`（`aura-mcp.mjs` / `aura_specialist*`）及任何带 bearer token 的 Aura 内部 harness HTTP 端点。
 - 核对 `AURA_MCP_HIDDEN_TOOLS` 已屏蔽：
   - `ue_ins`（13 个）：`review_blueprint`、云端生图/动作/3D 生成与内部工具；
-  - `ue_ed`（57 个）：20 个云端 `*_agent` / 云端音频 / 冗余工具 + 37 个脱离 Aura 宿主会返回 `epic_tools_disabled` / `perf_unavailable` 的 `"route": "epic"` 代理存根。
+  - `ue_ed`（56 个）：19 个云端开发/生成/冗余工具（仅放行 `verification_agent` 作为云端 Autopilot 首选验收工具）+ 37 个脱离 Aura 宿主会返回 `epic_tools_disabled` / `perf_unavailable` 的 `"route": "epic"` 代理存根。
 - 如 Aura 客户端升级后新增了新的云端 `*_agent` 或 `epic_tools_disabled` 存根，先用本地 stdio `tools/list` 探测核实，再同步补入 `AURA_MCP_HIDDEN_TOOLS`。
 
 ### 4. 本地端口与 UE 编辑器连接层
@@ -39,7 +39,7 @@ description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp 与 Aura 本地 ue_
 
 ### 5. 安全边界与配置修复约定
 - **严禁读取或复制凭据文件**：绝不查看 `session.json`、`refresh_token.txt`、`session_token.txt`、`.env`、`auth.json` 或 `~/.gemini/config/config.json`。
-- **不绕过 Autopilot 宿主 gate**：Aura 内置 Autopilot 走会话级鉴权且消耗 Aura 额度，不可强连其内部 `brain.json` 绕过 gate；常规验证直接使用 `ue_ed` 的本地 PIE 工具链（0 额度）。
+- **不绕过宿主鉴权与计费安全边界**：云端 Autopilot 仅通过官方 `ue_ed.verification_agent` 经 Aura 桥接调用；严禁读取 `session.json`/`*_token.txt`、强连内部 `brain.json` 或探测未公开计费接口查询余额。官方 MCP 未暴露公开额度查询工具，当 `verification_agent` 报额度/限额不足或不可用时，自动降级为 Neon 驱动 `ue_ed` 本地 PIE 工具链（0 额度）。
 - **修复前先备份**：修改 `mcp_config.json`、插件脚本或配置前，备份受影响原文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），修复后重跑只读探测复验。
 
 ## 交付格式

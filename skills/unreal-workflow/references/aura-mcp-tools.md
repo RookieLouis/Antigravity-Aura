@@ -2,9 +2,9 @@
 
 > 对应本插件经 `scripts/mcp-schema-proxy.mjs` 规范化透传接入的两个 Aura 1.4.4 本地 Stdio MCP 服务：
 > - `antigravity-aura_ue_ins`（上游 `unreal_inspector.py`，**53/53 全量可调用**，0 个 `parameters: null`）
-> - `antigravity-aura_ue_ed`（上游 `unreal_editor.py`，**106/106 全量可调用**，已屏蔽云端扣费工具 + 37 个离线不可用的 `"route": "epic"` 代理存根）
+> - `antigravity-aura_ue_ed`（上游 `unreal_editor.py`，**107/107 全量可调用**，已放行云端 Autopilot `verification_agent`，并屏蔽其余开发/生成类云端扣费工具 + 37 个离线不可用的 `"route": "epic"` 代理存根）
 >
-> 两者均已在 `mcp_config.json` 中通过 `AURA_MCP_HIDDEN_TOOLS` 屏蔽所有云端代理与云端生成服务，**全程 0 Aura 额度消耗**；且因通过轻量代理做了 64 字符命名预算适配与 `$defs`/`$ref`/`default: null` Schema 规范化，所有活跃工具均可直接调用。
+> 除按需用于长链路 PIE 验收的 `ue_ed.verification_agent`（云端 Autopilot）外，其余开发与本地 PIE 工具均在 `mcp_config.json` 中通过 `AURA_MCP_HIDDEN_TOOLS` 保持零 Aura 额度消耗；且因通过轻量代理做了 64 字符命名预算适配与 `$defs`/`$ref`/`default: null` Schema 规范化，所有活跃工具均可直接调用。
 > 首次调用某工具前先读取 `~/.gemini/antigravity/mcp/antigravity-aura_<ue_ins|ue_ed>/<tool>.json` 确认精确参数，再用 `call_mcp_tool` 执行。
 
 ---
@@ -84,9 +84,10 @@ Antigravity 对插件 MCP 工具名存在 `len("mcp_<plugin>_<server>_<tool>") <
 
 ---
 
-## 4. `antigravity-aura_ue_ed` 全量可调用工具（106/106）
+## 4. `antigravity-aura_ue_ed` 全量可调用工具（107/107）
 
-### A. 本地 PIE 实机自动化验收与录制（32，0 Aura 额度）
+### A. 云端 Autopilot 与本地 PIE 实机自动化验收与录制（33：1 云端按需 + 32 本地零额度，按 Token 效率自由择优）
+- **云端 Autopilot（1，按需选用，消耗 Aura 额度）**：`verification_agent`（适合长链路探索式 Playtest 与独立视角综合 `VERDICT`/`<Video>` 录像；调用前须确保资产已保存且 PIE 已停、不提前截 PIE/编辑器图防 4 MB `PAYLOAD_TOO_LARGE`、不手动开图改传 `relevant_data.level_name`、仅传已实测确认事实；运行至 `Recording stopped` 前会隔离手动 PIE 物理键鼠；若额度不足/限额/桥接失败则自动切回下方 32 个本地工具由 Neon 接管）
 - **PIE 控制与测试（8）**：`load_level`（PIE 前切换已保存关卡）、`create_easy_level_for_verification`、`start_pie`、`is_pie_active`（同时返回实时 GPU VRAM 预算与建议最大 PIE 实例数）、`stop_pie`、`wait_pie_seconds`（最多 30s）、`wait_pie_frames`（最多 600 帧）、`run_automation_tests`
 - **一轮式复合验证（1）**：`run_verification_sequence`（把多步顺序 PIE 动作合并为一次往返）
 - **输入与按键注入（6）**：`get_input_mapping_context_keys`（先查 IMC 绑定键位与 Modifier）、`inject_input_action`（按 Enhanced Input 资产路径直触，最稳）、`simulate_key_press`、`simulate_button_press`、`simulate_left_stick`、`simulate_right_stick`
@@ -113,7 +114,7 @@ Antigravity 对插件 MCP 工具名存在 `len("mcp_<plugin>_<server>_<tool>") <
 - **UMG（2）**：`edit_widget`（修改前先调 `fetch_ui_best_practices`）、`add_widget_property_binding`
 - **Enhanced Input & 碰撞（3）**：`create_input_actions`、`add_input_action_to_mapping_context`（先调 `fetch_enhanced_input_skill`）、`edit_collision_channels`
 - **时间轴 / EQS / 曲线（3）**：`edit_timeline`、`edit_eqs`、`edit_curve`
-- **C++ 与 Python（4）**：`create_cpp_module`、`trigger_live_coding`、`rebuild_and_restart_editor`、`execute_unreal_python`
+- **C++ 与 Python（4）**：`create_cpp_module`、`trigger_live_coding`（秒级热重载，注意 `.patch_N.exe` 不跨重启生效）、`rebuild_and_restart_editor`（冷重编持久更新主 DLL 并自动重开当前关卡）、`execute_unreal_python`
 
 ### F. 性能录制、Fab 与本地最佳实践（13）
 - **CSV 性能录制与分析（3）**：`start_profiler_capture`、`stop_profiler_capture`、`analyze_profiler_capture`
@@ -126,8 +127,11 @@ Antigravity 对插件 MCP 工具名存在 `len("mcp_<plugin>_<server>_<tool>") <
 
 - **已在 `mcp_config.json` 通过 `AURA_MCP_HIDDEN_TOOLS` 物理屏蔽**：
   - `ue_ins` 屏蔽 **13 个**云端评审/云端生成/内部工具：`review_blueprint`、`generate_images`、`edit_images`、`get_recent_generated_images`、`generate_character_motion`、`import_generated_motion`、`keep_generated_motion_file_only`、`generate_model_from_text`、`generate_model_from_image`、`rig_model_from_mesh`、`upgrade_model_textures`、`cancel_operation`、`create_or_edit_plan`。
-  - `ue_ed` 屏蔽 **57 个**工具：
-    - **20 个云端扣费/冗余工具**：`bp_agent`、`python_agent`、`material_agent`、`audio_agent`、`vfx_agent`、`level_design_agent`、`behavior_tree_agent`、`verification_agent`、`generate_audio`、`generate_music`、`get_python_script_text`、`search_unreal_python_api`、`create_new_todo_list`、`edit_todo_list`、`get_todo_list`、`create_text_file`、`edit_text_file`、`generate_cpp_file`、`edit_cpp_file`、`set_cpu_throttle_override`。
+  - `ue_ed` 屏蔽 **56 个**工具：
+    - **19 个云端开发/生成/冗余工具**（仅放行 `verification_agent` 作云端 Autopilot）：`bp_agent`、`python_agent`、`material_agent`、`audio_agent`、`vfx_agent`、`level_design_agent`、`behavior_tree_agent`、`generate_audio`、`generate_music`、`get_python_script_text`、`search_unreal_python_api`、`create_new_todo_list`、`edit_todo_list`、`get_todo_list`、`create_text_file`、`edit_text_file`、`generate_cpp_file`、`edit_cpp_file`、`set_cpu_throttle_override`。
     - **37 个独立运行时不可用的 `"route": "epic"` 代理存根**（脱离 Aura 宿主会返回 `epic_tools_disabled` / `perf_unavailable`，其能力已全部由 UE 5.9 原生 `unreal_mcp` 覆盖）：`search_project_settings`、`get_project_settings`、`set_project_settings`、`reparent_blueprint`、`edit_blueprint_members`、`get_console_variables`、`set_console_variable`、`search_console_commands`、`run_console_command`、`get_object_properties`、`set_object_properties`、`read_undo_history`、`sample_frame_stats`、`inspect_profiler_capture`、`manage_assets`、`inspect_assets`、`inspect_plugins`、`inspect_metasound`、`author_metasound`、`edit_gameplay_tags`、`inspect_gameplay_tags`、`edit_tables`、`inspect_tables`、`edit_gas_assets`、`inspect_gameplay_cues`、`edit_level_actors`、`find_level_actors`、`get_editor_context`、`viewport_view`、`capture_diagnostic_view`、`list_view_modes`、`query_navigation`、`inspect_ability_system`、`run_cheat`、`inspect_ui_focus`、`find_ui_widgets`、`widget_lifetime_log`。
-- **不接入 `aura` (`aura_specialist*`)**：彻底杜绝误触发 Specialist 消耗 Aura credits。
-- **Autopilot 边界**：Aura 客户端内置 Autopilot 走会话级 gate 且消耗 Aura credits；常规验证用上述第 4.A 节本地 PIE 工具免费完成，仅用户明确要求长时间自主探索/录像 Playtest 时再交由 Aura Autopilot（运行期间禁止并发写工程）。
+- **不接入 `aura` (`aura_specialist*`)**：彻底杜绝误触发开发类 Specialist 消耗 Aura credits。
+- **PIE 验收自由择优与额度边界（以 Token Efficiency 与产出最大化为目标）**：
+  - **本地 PIE 代理（0 Aura 额度）**：Neon 驱动第 4.A 节 32 个 `ue_ed` 本地 PIE 工具（`start_pie`、`run_verification_sequence`、`capture_pie_frame`、`measure_image`、`stop_pie` 等），适合快速定点回归、输入/位移/状态采样、多轮调参迭代与连续 PIE 启停。
+  - **云端 Autopilot（按需选用）**：调用 `ue_ed.verification_agent`，适合长链路自主探索 Playtest 或需独立云端视角视频报告的综合验收；运行期间严禁并发写工程，且需待 `LogAuraGamerMedia: Recording stopped` 收尾后再手工进 PIE（否则手动 PIE 物理键鼠会被 `[Autopilot]` 拦截）。
+  - **额度查询边界**：Aura 官方 `ue_ins` / `ue_ed` 均未提供公开的额度/余量读取工具，且严禁读取本机 `session.json`/`*_token.txt` 或探测未公开计费接口；遇到额度不足/5 小时或周限额报错时自动切回本地 PIE 代理完成验收。

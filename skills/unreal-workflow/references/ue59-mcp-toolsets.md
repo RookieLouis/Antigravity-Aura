@@ -23,12 +23,15 @@
 - **配套蓝图结构工具**：`BlueprintToolsets.BlueprintToolset`
   - 声明与管理：`AddVariable`、`AddStructVariable`、`AddObjectVariable`、`AddFunctionGraph`、`AddEvent`、`AddEventDispatcher`、`AddTimeline`、`AddInterface`、`SetParent`、`ApplyInstanceChanges`、`ArrangeGraphLayered`、`CompileBlueprint`
   - **网络同步（Networking）**：`SetVariableReplication`（`REP_NOTIFY` 自动建 `OnRep_`）、`GetVariableReplication`、`SetEventReplication`、`GetEventReplication`、`GetClassSettings`、`SetClassSettings`
-  - 可视化差异导出：`editor_toolset.toolsets.blueprint_diff.BlueprintDiffTools`
+  - 可视化差异导出：`editor_toolset.toolsets.blueprint_diff.BlueprintDiffTools`（`diff_blueprint_html` 工作区对比仓库修订、`diff_blueprint_revisions_html` 双修订对比、`diff_changelist_blueprints_html` 按 changelist 批量输出编辑器风格 HTML Diff）
 
-### Graph DSL 关键写法要点
+### Graph DSL 关键写法与审查要点
+- 以**代码化方式理解、审查与 Diff 图形化资产**：改前先 `Read` 审阅逻辑链路，改后配合 `BlueprintDslToolset.Diff` 或 `BlueprintDiffTools` 核对差异，避免盲改破坏既有连线。
 - 图自有名称一律反引号包裹（`` `self.Health` ``、`` `KismetSystemLibrary.PrintString` ``）；语法关键字与本地 `bind` 变量保持裸写。
 - 注释直接持久化到蓝图：独立行 `; 标题`（可带 `[r g b]` 颜色标签）生成注释框，`;;` 嵌套子框；语句行尾 `; 说明` 生成节点气泡注释。
 - 构造函数入口写法：`(fn `UserConstructionScript` ...)`；增强输入事件：`` `EnhancedInput|/Game/Input/IA_Move` ``；接口消息调用：`(message `Interface.Func` target ...)`。
+- **含 `Debug Key` 或 Enhanced Input `Get IA_*` 节点时的只读兜底**：对含这类节点的蓝图无作用域全量调用 `BlueprintDslToolset.Read` 可能触发 `Unresolved node types`（`[unresolved-node-type]`）报错拒读；此时改为传入目标函数/子图 `scope` 局部读取，或退回 `BlueprintToolset`（`ListGraphs`/`FindNodes`/`GetNodeInfos`）、Aura `get_asset_graph` 或 `PythonScriptingTools` 只读检查；跨资产排查引用时切勿把 `Read` 异常视作“未命中”。
+- **孤立死节点与 `Edit` 全图重建提醒**：`Read` 仅输出入口可达子图，不会暴露断开的孤立死节点（但孤立节点仍会保留 `AssetRegistry` 硬引用），彻底清理蓝图时需配合 `BlueprintToolset.FindNodes` 清理 `EventGraph`；此外，若 `Edit` 返回 `full-rebuild path` 警告且图内含 `goto` / 跨入口共享节点，应警惕非合流分支被错误合流，改用 `BlueprintToolset` 节点级原地替换（详见 [协同最佳实践指南](./mcp-best-practices.md) 第 2 节第 5 条）。
 
 ---
 
@@ -40,7 +43,48 @@
 | **UAsset / CDO / 组件 → 结构化 JSON & Schema** | `EditorToolset.ObjectToolset` | `ListProperties`（轻量路径+容器数量）→ `GetPropertySchema`（JSON Schema）→ `GetProperties` / `SetProperties` / `ResetProperties`、`SearchSubclasses` |
 | UMG 结构与绑定静态分析 | `WidgetStaticAnalysisToolset.WidgetStaticAnalysisToolset` | `DescribeWidget`、`GetWidgetTreeDepth`、`GetWidgetConnectionMap`、`GetViewModelConnectionMap`、`TraceWidgetPropertyOverrides` |
 | 数据资产 / 表 / 结构体 / 枚举 | `EditorToolset.DataAssetToolset`、`DataTableToolset`、`CurveTableToolset`、`StringTableToolset`、`UserDefinedStructToolset`、`UserDefinedEnumToolset` | 读写、导入导出、`DataAssetToolset` 支持 Diff |
-| 编辑器内批量聚合脚本 | `editor_toolset.toolsets.python_scripting.PythonScriptingTools` | 单段 Python 内调 `call_tool` 串联多资产操作并过滤聚合后再返回，大幅降低 token 与往返次数 |
+| 编辑器内 Python 自动化底座 | `editor_toolset.toolsets.python_scripting.PythonScriptingTools` | `read_me`（首次必读）→ `search_symbols` / `get_symbol`（查实时 `unreal` API 与已注册 Toolset）→ `execute_python`（脚本内直接调 `call_tool` 串联多资产操作并过滤聚合后再返回） |
+
+---
+
+## 2.5 Python 自动化底座、`FabToolset` 与 Insights / 性能分析速查
+
+### Python 自动化底座（`PythonScriptingTools`）
+- **UE 5.9 Python API 扩展覆盖**：音频、MetaSounds、建模、物理、Niagara、材质、PCG、网络、UI、Sequencer、动画等全领域。
+- **标准用法**：每会话首次执行前先调 `read_me`；调用不熟悉的 `unreal` API 前用 `search_symbols` + `get_symbol` 核实当前编辑器会话真实签名，绝不凭旧版记忆硬写；在 `execute_python` 中可直接用 `call_tool` 串联多工具并只打印精简 JSON 汇总。
+- **典型工程场景**：
+  - **批量资产与场景处理**：资产命名规范校验、材质批量替换、LOD 检查、关卡批量清理、元数据/标签规范化；
+  - **跨工具链协同**：结合 `/Skills/Engine/unreal-headless-run` 对接 CI/CD、构建系统与外部需求/文档自动化流程；
+  - **工程流程标准化**：将确定性高、重复执行的流程沉淀为项目内可版本管理的可复用脚本。
+
+### Fab 资源检索与安装（`FabToolset.FabToolset`）
+- **6 个精确工具**：
+  - `SearchFabListings` / `SearchFabSellers`：免登录检索 Fab 市场与卖家（先搜卖家拿 `sellerId`，再做筛选）。
+  - `SearchFabMyLibrary` / `GetFabListingDetails`：查询用户已购资源库与详情（描述、标签、价格、许可、支持版本）。
+  - `InstallFabListing`：将用户已购或免费资产直接导入运行中的编辑器（支持 `unreal-engine`、`glb`、`gltf`、`fbx`、`converted-files`、`metahuman`）。
+  - `FabSignIn`：未登录时打开系统浏览器完成一次性 Epic/Fab 账号登录。
+- **关键红线**：
+  - 每次提及 Fab 资产必须**原样复制**工具返回的完整 `fabUrl`，严禁自行拼接或缩短 `listingId`；
+  - 仅在用户明确要求安装时调用 `InstallFabListing`；该工具为异步 fire-and-forget（返回 `handed-to-editor` 表示开始下载，切勿误报“已导入就绪”；代码插件安装后需重启编辑器）；
+  - `limitedTimeFree` 限时免费资产需用户先在 `fabUrl` 加入个人库，再从 `SearchFabMyLibrary` 安装。
+
+### 性能分析与 Insights MCP（`PerfToolset` + `UnrealInsightsMCP.exe`）
+- **编辑器内置实时与 CSV 性能工具**：
+  - `PerfToolset.StatsToolset`：`GetFrameTimings`、`GetFrameTree`、`ListStatGroups`、`GetStatCounters`
+  - `PerfToolset.GpuProfilerToolset`：`TriggerGPUProfile`（抓取下一渲染帧的嵌套 GPU Pass 树，定位瓶颈 Pass/材质）
+  - `PerfToolset.MemoryToolset`：`GetProcessMemory`
+  - `PerfToolset.CsvProfilerToolset`：`GetCsvInfo`、`TopStats`、`ReduceStat`（均值/最小/最大/P50/P90/P95/P99）、`ReadStatValues`、`ListEvents`（大体积 `.csv`/`.csv.bin` 在服务端聚合，不爆上下文）
+  - `RewindDebuggerToolset` / `RewindDebuggerVLogToolset`：Trace 回放、事件时间轴与 Visual Logger 排查
+- **Unreal Insights MCP（`UE_5.9\Engine\Binaries\Win64\UnrealInsightsMCP.exe`）**：
+  - UE 5.9 官方独立 Insights MCP 可按需接入，用于通过指令连接运行中的客户端、自动化控制 Trace 抓取与会话管理，并结合 Timing / Memory 数据与代码上下文定位卡顿与瓶颈函数，进而将团队性能指标与检查规范沉淀为 CI/CD 日常性能回归模板。
+
+> **慢任务写操作需串行**：`EditorToolset.AssetToolset.SaveAsset` 等会触发编辑器 Slow Task 的写工具**不可并发同时调用多个**，否则后发调用会被拒并返回 `Not run: the Unreal Editor is running a slow task`。批量保存或多个重型写操作应串行执行，或放入单段 `PythonScriptingTools.execute_python` 内按顺序 `await call_tool(...)`。
+>
+> **已知限制：`AnimSequence.Notifies` 无法经 `ObjectToolset` 或受保护属性直读（推荐改用 `AnimationLibrary`）**：
+> - 对 `AnimSequence` / `AnimSequenceBase` 调用 `EditorToolset.ObjectToolset.GetProperties(properties=["Notifies"])` 会报错 `the following properties could not be read: - 'Notifies'`；在编辑器 Python 中直接调用 `anim.get_editor_property('notifies')` 也会因属性受保护而抛异常。
+> - **推荐替代途径（已实测）**：在 `PythonScriptingTools.execute_python` 中通过引擎动画库 `unreal.AnimationLibrary` 只读查询 Notify 列表与时间轴，再访问内嵌子对象实例属性：
+>   - 枚举与时间：`unreal.AnimationLibrary.get_animation_notify_events(anim)`、`get_animation_notify_track_names(anim)`、`get_animation_notify_event_names(anim)`、`get_animation_notify_events_for_track(anim, track_name)`、`get_anim_notify_event_trigger_time(ev)`、`get_anim_notify_event_duration(ev)`；
+>   - 读取内嵌实例字段：对返回的每个 `AnimNotifyEvent` 调用 `ev.get_editor_property('notify')`（`UAnimNotify`）或 `ev.get_editor_property('notify_state_class')`（`UAnimNotifyState`），拿到内嵌子对象后再读取具体 `UPROPERTY`（如 `ns.get_editor_property('casing_drop_sound')`）或将子对象路径交给 `ObjectToolset.GetProperties` 检查（注意：动画序列内嵌 Notify 实例可能早于新加 CDO 默认值被序列化，必要时用该链路核查实例字段是否仍为 `None`）。
 
 ---
 
@@ -56,7 +100,7 @@
 | **UMG / MVVM / CommonUI / Slate** | `UMGEditor.WidgetBlueprintEditorSubsystem`<br>`UMGEditor.UMGDebuggerSubsystem`<br>`MVVMToolset.MVVMToolset`（36）<br>`CommonUIToolset.CommonUIToolset`<br>`WidgetFinder.WidgetFinderSubsystem`<br>`WidgetExecutor.WidgetExecutorSubsystem`<br>`SlateInspectorToolset.SlateInspectorToolset`<br>`SlateDebugger.SlateDebuggerSubsystem` | 控件树编辑、MVVM ViewModel 与绑定、CommonUI 焦点/路由调试、Widget 生命周期日志、Slate 自动化点击 |
 | **材质 / 网格 / 纹理 / 物理 / 变形** | `EditorToolset.MaterialToolset` / `MaterialInstanceToolset`<br>`EditorToolset.StaticMeshToolset` / `SkeletalMeshToolset`<br>`SkeletalMeshEditor.SkeletalMeshEditorSubsystem`<br>`EditorToolset.TextureToolset` / `CurveAtlasToolset`<br>`TextureGraphToolset.TextureGraphTools`<br>`PhysicsToolsets.PhysicsAssetToolset`<br>`ChaosClothAssetToolset.ChaosClothAssetToolset`<br>`DataflowEditor.DataflowScriptingSubsystem`<br>`CustomizableObjectEditor.CustomizableObjectScriptingSubsystem`<br>`OptimusScripting.DeformerGraphScriptingSubsystem` | 材质表达式图与 Diff、静态/骨骼网格 LOD/插槽/碰撞/Nanite、程序化 TextureGraph、物理资产、布料 Dataflow、Mutable CO、Deformer Graph |
 | **动画 / ControlRig / Sequencer** | `AnimBlueprintToolset.AnimBlueprintDslToolset`<br>`animation_toolset.toolsets.controlrig.ControlRigTools`<br>`IKRigEditor.IKRigToolset` / `IKRigSolverToolset` / `IKRetargeterToolset` / `IKRetargetOpToolset` / `IKRetargetEvaluationToolset`<br>`LevelSequenceEditor.LevelSequenceEditorSubsystem`<br>`AnimationAssistantToolset.SequencerDirectorToolset`<br>`SequencerScripting.*` / `SequenceValidator.SequenceValidatorSubsystem` | AnimBP DSL、Control Rig 图编辑、IK Rig 与批量重定向、Sequencer 轨道/事件/校验 |
-| **关卡 / 视口 / 输入 / 录制 / 性能 / 编译** | `EditorToolset.LevelToolset` / `ActorToolset` / `EditorAppToolset`<br>`Engine.WorldPartitionBlueprintLibrary`<br>`InputToolset.InputToolset`<br>`SceneCaptureToolset.SceneCaptureToolset`<br>`PerfToolset.StatsToolset` / `GpuProfilerToolset` / `CsvProfilerToolset` / `MemoryToolset`<br>`LiveCodingToolset.LiveCodingToolset`<br>`AutomationTestToolset.AutomationTestToolset`<br>`Engine.ConsoleSubsystem` / `Engine.LogSubsystem`<br>`ConfigSettingsToolset.ConfigSettingsToolset`<br>`SourceControl.SourceControlHelpers` / `FabToolset.FabToolset` | 关卡/WP/Actor 编辑、PIE 控制与按键注入、视口截图/MP4 录制/诊断视图、CPU/GPU/CSV 性能分析、Live Coding、自动化测试、CVar 与日志 |
+| **关卡 / 视口 / 输入 / 录制 / 性能 / 编译** | `EditorToolset.LevelToolset` / `ActorToolset` / `EditorAppToolset`<br>`Engine.WorldPartitionBlueprintLibrary`<br>`InputToolset.InputToolset`<br>`SceneCaptureToolset.SceneCaptureToolset`<br>`PerfToolset.StatsToolset` / `GpuProfilerToolset` / `CsvProfilerToolset` / `MemoryToolset`<br>`LiveCodingToolset.LiveCodingToolset`（注：当前 5.9 `call_tool` 路由可能报 `Tool not found`，编译优先改用 `ue_ed.trigger_live_coding` / `rebuild_and_restart_editor`）<br>`AutomationTestToolset.AutomationTestToolset`<br>`Engine.ConsoleSubsystem` / `Engine.LogSubsystem`<br>`ConfigSettingsToolset.ConfigSettingsToolset`<br>`SourceControl.SourceControlHelpers` / `FabToolset.FabToolset` | 关卡/WP/Actor 编辑、PIE 控制与按键注入、视口截图/MP4 录制/诊断视图、CPU/GPU/CSV 性能分析、Live Coding、自动化测试、CVar 与日志 |
 
 ---
 

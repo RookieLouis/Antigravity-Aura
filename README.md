@@ -4,7 +4,7 @@
 
 ## 中文说明
 
-**Antigravity-Aura** 是一个面向 [Google Antigravity](https://antigravity.google/) 的全局/工作区插件包（`v0.3.0`），用于让 Antigravity 模型（推荐 **Gemini 4 Neon**）通过本地 **UE 5.9 原生 `unreal_mcp`** 与经轻量 Stdio Schema 透传代理规范化的 **Aura 本地 `ue_ins` / `ue_ed` MCP** 直接完成 Unreal Engine 资产勘察、Graph DSL 整图编译、领域系统开发与本地 PIE 验收（**除 Autopilot 外零 Aura 额度消耗**），并可自动识别协同已安装的 `ue5-architecture` 与 `ue5-epic-cpp-standard` 技能。本仓库仅包含插件规范、技能文档、透传代理脚本与示例配置，**不包含任何 Aura 源码或二进制文件**。
+**Antigravity-Aura** 是一个面向 [Google Antigravity](https://antigravity.google/) 的全局/工作区插件包（`v0.3.1`），用于让 Antigravity 模型（推荐 **Gemini 4 Neon**）通过本地 **UE 5.9 原生 `unreal_mcp`**（GraphDSL 审查/编译/Diff、Asset/Object JSON、Python 自动化底座、FabToolset、Insights/性能巡检及全领域工具集）与经轻量 Stdio Schema 透传代理规范化的 **Aura 本地 `ue_ins` / `ue_ed` MCP** 直接完成 Unreal Engine 开发、编译与 PIE 验收（**除 Autopilot `verification_agent` 外零 Aura 额度消耗**），并自动识别协同已安装的 `ue5-architecture` 与 `ue5-epic-cpp-standard` 技能。本仓库仅包含插件规范、技能文档、透传代理脚本与示例配置，**不包含任何 Aura 源码或二进制文件**。
 
 ### 核心组成
 
@@ -15,7 +15,7 @@
 
 | 技能 | 路径 | 用途 |
 | --- | --- | --- |
-| `unreal-workflow` | [skills/unreal-workflow/SKILL.md](skills/unreal-workflow/SKILL.md) | UE 5.9 原生 `unreal_mcp` 优先（Graph DSL / Asset-to-JSON / 扩展领域工具集 + 80+ 引擎内置官方 Skills）配合 Aura 本地 `ue_ins` / `ue_ed` 与 PIE 验收，并自动协同已安装的 `ue5-architecture` 与 `ue5-epic-cpp-standard`。 |
+| `unreal-workflow` | [skills/unreal-workflow/SKILL.md](skills/unreal-workflow/SKILL.md) | UE 5.9 原生 `unreal_mcp` 优先五大范式（GraphDSL 审查与 Diff / Asset-to-JSON / 扩展领域工具集含 `FabToolset` / Python 自动化底座 / Insights 与性能巡检模板 + 80+ 引擎内置官方 Skills）配合 Aura 本地 `ue_ins` / `ue_ed` 与 PIE 择优验收，自动协同 `ue5-architecture` 与 `ue5-epic-cpp-standard`。 |
 | `aura-diagnostics` | [skills/aura-diagnostics/SKILL.md](skills/aura-diagnostics/SKILL.md) | Antigravity 架构 5 层诊断：插件加载、64 字符命名预算与 Schema 同步、零额度防线、`127.0.0.1:8000` / `41250` 端口与 UE 编辑器连接及安全边界排查。 |
 | `aura-app-workflow` | [skills/aura-app-workflow/SKILL.md](skills/aura-app-workflow/SKILL.md) | Aura 桌面应用维护、备份、本机对话缓存查找、图文报告与按月归档约定。 |
 | `aura-conversations` | [skills/aura-conversations/SKILL.md](skills/aura-conversations/SKILL.md) | 查看、读取或同步真实 Aura 对话记录，附带项目关联脚本 [link-conversation-project.mjs](scripts/link-conversation-project.mjs)。 |
@@ -45,7 +45,7 @@ git clone https://github.com/RookieLouis/Antigravity-Aura.git "$HOME\.gemini\con
 
 ## English
 
-**Antigravity-Aura** (`v0.3.0`) is a plugin for [Google Antigravity](https://antigravity.google/) enabling **zero-Aura-credit** Unreal Engine development (excluding optional Autopilot playtests) driven directly by Antigravity models (e.g., Gemini 4 Neon) over local **UE 5.9 native `unreal_mcp`** and **Aura local `ue_ins` / `ue_ed` MCP** servers wrapped by a zero-dependency stdio schema/name-length normalizer. It also automatically coordinates with installed `ue5-architecture` and `ue5-epic-cpp-standard` skills. This repository contains only skills, rules, sanitized configuration templates, and lightweight helper scripts — **no Aura source code or binaries are included**.
+**Antigravity-Aura** (`v0.3.1`) is a plugin for [Google Antigravity](https://antigravity.google/) enabling **zero-Aura-credit** Unreal Engine development (excluding optional Autopilot `verification_agent` playtests) driven directly by Antigravity models (e.g., Gemini 4 Neon) over local **UE 5.9 native `unreal_mcp`** (GraphDSL authoring/review/diff, Asset/Object JSON, Python automation foundation, `FabToolset`, Insights/Perf profiling pipelines, and domain toolsets) and **Aura local `ue_ins` / `ue_ed` MCP** servers wrapped by a zero-dependency stdio schema/name-length normalizer. It also automatically coordinates with installed `ue5-architecture` and `ue5-epic-cpp-standard` skills. This repository contains only skills, rules, sanitized configuration templates, and lightweight helper scripts — **no Aura source code or binaries are included**.
 
 ### What's Included
 
