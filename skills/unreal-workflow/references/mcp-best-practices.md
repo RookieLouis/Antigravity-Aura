@@ -2,7 +2,7 @@
 
 > 本手册作为 `unreal-workflow` 的第三份按需参考文档，聚焦 **如何在 Gemini 4 Neon 主导下，把 UE 5.9 原生 `unreal_mcp`、Aura 本地 `ue_ins` / `ue_ed` MCP（经 `scripts/mcp-schema-proxy.mjs` 全量解锁）以及已安装的 `ue5-architecture` / `ue5-epic-cpp-standard` 规范 Skill 配合到极致**，做到：**选型不纠结、跨通道不撞车、上下文省 token、除 Autopilot 外 0 Aura 额度消耗**。
 >
-> 具体工具名清单另见：[UE 5.9 MCP 工具集速查手册](./ue59-mcp-toolsets.md) 与 [Aura 本地 MCP 工具速查手册](./aura-mcp-tools.md)。
+> 具体工具名清单另见：[UE 5.9 MCP 工具集速查手册](./ue5.9-mcp-toolsets.md) 与 [Aura 本地 MCP 工具速查手册](./aura-mcp-tools.md)。
 
 ---
 
@@ -15,7 +15,7 @@
 | **蓝图结构、元数据与网络同步** | UE 5.9 `BlueprintToolset`（变量/函数/接口/Reparent/RPC/`REP_NOTIFY`） | Aura `edit_blueprint` | `BlueprintToolset` 完整覆盖 `SetParent`、`SetVariableReplication`（自动建 `OnRep_`）与 `SetEventReplication`；改变量 `specifiers`（Category/Tooltip）可用 Aura `edit_blueprint`（配 `type_hints`） |
 | **项目资产地图与对象属性 JSON** | UE 5.9 `AssetToolset` + `ObjectToolset`（`ListProperties` → `GetPropertySchema` → `Get/SetProperties`） | Aura `ue_ins.query_unreal_project_assets` / `get_asset_meta` / `get_asset_structs` / `get_blueprint_material_properties` / `ue_ed.get_blueprint_component_properties` | UE 5.9 提供完整引用拓扑 + JSON Schema 读写；查蓝图组件/材质属性、嵌套结构体或关键词速查可用 Aura 互补 |
 | **材质与材质实例** | UE 5.9 `MaterialToolset` / `MaterialInstanceToolset` | Aura `create_edit_material`（先 `fetch_material_best_practices`） | UE 5.9 自带表达式图查询、统计与 `DiffMaterial`；Aura 封装了按操作派发的快捷编辑 |
-| **UMG / MVVM / CommonUI** | **编辑与静态分析**：UE 5.9 `WidgetBlueprintEditorSubsystem` + `WidgetStaticAnalysisToolset` + `MVVMToolset` + `CommonUIToolset`<br>**视觉与活体回归**：Aura `render_widget` + `ui_snapshot` + `ui_wait_for` + `ui_perform` | 互为补充 | UE 5.9 强在静态绑定图、MVVM 与 CommonUI 焦点路由；Aura 强在无 PIE 离屏渲染与 PIE 内低开销 Slate 自动化 |
+| **UMG / MVVM / CommonUI** | **编辑与静态分析**：UE 5.9 `WidgetBlueprintEditorSubsystem` + `WidgetStaticAnalysisToolset` + `MVVMToolset` + `CommonUIToolset`<br>**活体快照与离屏渲染**：Aura `render_widget` + `ui_snapshot` + `get_widget_property_in_pie`<br>**活体点击与下拉框操控**：UE 5.9 `WidgetFinder` + `WidgetExecutor`（`ActivateWindow` / `Click` / `SelectOption`） | Aura `ui_perform` / `ui_wait_for` | UE 5.9 强在静态绑定图、MVVM、CommonUI 及自带窗口前置与下拉框选值的 Slate 执行器；Aura 强在无 PIE 离屏渲染与 `ui_snapshot` 几何树 |
 | **MetaSounds / Niagara / PCG / StateTree / Sequencer / ControlRig / IKRig** | UE 5.9 对应原生 Toolsets + 引擎内置 `AgentSkillToolset` | Aura `lock_vfx_plan` / `lock_edit_plan` / `fetch_niagara_skill` / `fetch_audio_skill` | UE 5.9 工具粒度和官方技能覆盖最全（如 Niagara 46 工具、PCG 75 工具、StateTree 49 工具、MetaSound 列表批建） |
 | **关卡 Actor 读写** | 编辑态：UE 5.9 `LevelToolset` / `ActorToolset` / `WorldPartitionBlueprintLibrary`<br>PIE 活体场景：Aura `survey_pie_scene` / `pie_scene_edit` | 互为补充 | 编辑态全走 UE 5.9 原生工具（Aura 的 `find_level_actors`/`edit_level_actors` 属 `epic_tools_disabled` 已屏蔽）；PIE 运行时批改用 Aura `pie_scene_edit` |
 | **UV 展开、贴图烘焙与本地法线** | Aura `check_uv_mapping` / `auto_uv` / `bake_*` / `derive_normal_map` | UE 5.9 `StaticMeshToolset` / `TextureToolset` | Aura 封装了完整的 Modeling Mode AutoUV + Bake 与纯本地无 AI 法线派生 |
@@ -34,8 +34,9 @@
    - 切忌刚用 UE 5.9 `BlueprintDslToolset.Edit` 改完蓝图还没编译落盘，转头又用 Aura `edit_blueprint` 改同一个蓝图（反之亦然）。
    - 切换 MCP 通道前统一执行 `CompileBlueprint` + `SaveAsset`（或 Aura `compile_blueprint`，零错误编译自动保存），保证两边读到的都是同一份已提交状态。
 
-2. **PIE 态与编辑态严格隔离，结束必须 `stop_pie`**
-   - PIE 运行期间，禁止调用资产/关卡持久化写入工具；需要临时调 PIE 场景只用 `pie_scene_edit`。
+2. **PIE 态与编辑态严格隔离，禁止 `set_editor_property` 与 `asyncio.sleep`，结束必须 `stop_pie`**
+   - PIE 运行期间，禁止调用资产/关卡持久化写入工具，也**禁止对活体 PIE Actor/Component 调用 `set_editor_property(...)`**（会触发 `PostEditChangeProperty` → `RerunConstructionScripts()`，静默重置蓝图实例变量、`Transient` C++ 指针与 `AnimInstance`）；需要临时调 PIE 场景用 `pie_scene_edit`，驱动状态用 `simulate_key_press` / `inject_input_action` / `UFUNCTION`。
+   - 验证 Tick 驱动的曲线、弹簧或短脉冲时，**不要在 `execute_python` 中用 `await asyncio.sleep()` 等帧**（不会推进 `UActorComponent::TickComponent()`，且跨轮次思考会吃掉短时间轴），改用单次 `ue_ed.run_verification_sequence` + `start_state_recording` / `wait_pie_seconds`。
    - 无论验收通过还是中途报错，退出前务必确认 `is_pie_active` 为 `false`（必要时调用 `stop_pie`），否则后续蓝图/关卡编辑工具会被编辑器拒绝。
 
 3. **四类路径与参数形态严格区分，绝不混传**
@@ -126,6 +127,9 @@
    - 用 Antigravity 原生文件工具改 `.h`/`.cpp`（改前先备份）；
    - 调试期仅改 `.cpp` 实现体 → 优先用 Aura `ue_ed.trigger_live_coding` 秒级热重载（注：UE 5.9 `unreal_mcp` 的 `LiveCodingToolset` 存在 `Tool not found` 路由问题；若在热重载补丁里调用未静态链接的系统 Win32 API 如 `user32.dll`/`imm32.dll`/`msctf.dll`，应通过 `GetModuleHandleW` + `GetProcAddress` 动态解析并避免在 `HideWindowsPlatformTypes.h` 之后使用 `FALSE` 宏）；
    - **重要**：Live Coding 仅生成临时 `.patch_N.exe`，**重启编辑器后即失效**；凡需跨重启持久生效的 C++ 交付，以及改了 `UCLASS`/`UPROPERTY`/`UFUNCTION` 反射宏、类内存布局或 `.Build.cs` 时，必须调用 Aura `ue_ed.rebuild_and_restart_editor` 完整重编并核对 `Binaries/Win64/UnrealEditor-<Module>.dll` 时间戳已更新，随后在重启后的新进程中做一次零热补丁回归。
+   - **UE 5.9 Cascade C++ 模块拆分提示**：UE 5.9 已将旧 Cascade（`Particles/ParticleSystem.h`、`UParticleSystem`、`UCascadeFunctionLibrary::SpawnEmitterAtLocation/Attached`）从 `Engine` 拆分到内置插件模块 `CascadeRuntime`；C++ 迁移涉及旧 Cascade 粒子特效时，须在 `.Build.cs` 的 `PublicDependencyModuleNames` 中加入 `"CascadeRuntime"`，并改用 `#include "CascadeFunctionLibrary.h"` + `UCascadeFunctionLibrary::SpawnEmitter*`（而非 `UGameplayStatics::SpawnEmitter*`）。
+   - **UE 5.9 `USaveGame` 重命名与 `[CoreRedirects]` 避坑**：`UGameplayStatics::LoadGameFromMemory` 读取 `.sav` 头部 `SaveGameClassName` 时直接走 `UClass::TryFindTypeSlow` / `LoadObject`，**不会自动查询 `[CoreRedirects]`**；重命名 C++ `USaveGame` 子类后，应在自定义存档加载入口先读 `.sav` 头部字符串并用 `FCoreRedirects::GetRedirectedName(ECoreRedirectFlags::Type_Class, FCoreRedirectObjectName(OldClassName))` 解析目标类，反序列化成功后再静默 `SaveGameToSlot` 回写新格式，避免既有存档失效。
+   - **C++ `uint8`/`UENUM` 与蓝图 `UserDefinedEnum` 桥接必先核实字节序**：历史上增删过条目的 `UserDefinedEnum` 其内部名 `NewEnumeratorN` 后缀常与底层 `uint8` 索引不一致（例如 `0=NewEnumerator1`, `1=NewEnumerator0`）；任何跨 C++/BP 的字节值互操作（如 FOV/握把/姿态切换）之前，必须先调用 `EditorToolset.UserDefinedEnumToolset.GetEnumerators(enum=...)` 实查 `index / value / displayName` 映射表，禁止凭 `NewEnumeratorN` 编号猜测。
 2. **三段式性能工程闭环（让优化经验沉淀为团队可复用能力）**：
    - **① 自动化数据与 Trace 采集**：实时定位瓶颈线程与 Pass 用 UE 5.9 `StatsToolset`（`GetFrameTimings` / `GetFrameTree`）+ `GpuProfilerToolset.TriggerGPUProfile` + `MemoryToolset.GetProcessMemory`；长时 CSV 用 Aura `start_profiler_capture` → 复现场景 → `stop_profiler_capture`；深度 `.utrace` 录制与客户端会话管理直接用 `antigravity-aura_insights_mcp`（先 `describe_toolset("trace-live")` → `trace_targets` 锁定目标进程 → `trace_start` → 复现场景 / `trace_bookmark` → `trace_stop` 自动加载）。
    - **② 结合源码上下文辅助根因分析**：用 `insights_mcp` 的 `trace-cpu` / `trace-gpu` / `trace-memory` / `trace-assets` / `trace-net`（或 UE 5.9 `CsvProfilerToolset` 看 P95/P99 与尖刺帧）对照对应蓝图 Graph DSL / C++ 源码给出精确优化建议；分析完毕调用 `trace-session.trace_close` 释放大 Trace 内存。
@@ -155,11 +159,17 @@
 | `BlueprintDslToolset.Edit` 提示 `full-rebuild path` 后运行时报 `Infinite script recursion` 或分支连线异常 | 共享节点触发全图重建时可能错误合流 `goto` / 非合流分支；立即从备份还原并 `ReloadAsset`，改用 `BlueprintToolset` 节点级替换（`FindNodes` → `GetNodeInfos` → `CreateNode` → `ConnectPins` → `DeleteNode`） |
 | `BlueprintDslToolset.Read` 返回空但 `GetDependencies` 仍残留旧蓝图硬依赖 | `Read` 不显示无入口孤立死节点；用 `BlueprintToolset.FindNodes` 列出 `EventGraph` 全部节点并 `DeleteNode` 清理孤立节点，重新 `CompileBlueprint` + `SaveAsset` 后复查 `GetDependencies` |
 | 蓝图已改但 PIE 行为毫无变化 | 依次排查：① 是否执行了 `CompileBlueprint` + `SaveAsset`；② 关卡里摆放的 Actor 实例是否覆盖了 CDO 默认值（查 `ObjectToolset.GetProperties` / `ResetProperties`）；③ 子类蓝图是否覆写了同名事件或属性 |
+| `ue_ed.ui_perform` 点击按钮返回 `down: handled=true (SButton)` 但 `up: handled=false` 未触发 `OnClicked` | 浮动 PIE 窗口未置前（非前景窗口）时释放阶段可能丢失捕获；改用 UE 5.9 原生 `WidgetFinder.WidgetFinderSubsystem`（`StartService` → `Query`）+ `WidgetExecutor.WidgetExecutorSubsystem`（`ActivateWindow` → `Click` / `SelectOption`），同时确保按钮子 `TextBlock` 为 `HitTestInvisible`，测完调用 `StopService` |
 | `simulate_key_press` 没反应 | 先用 UE 5.9 `SlateDebugger.SlateDebuggerSubsystem` / `CommonUIToolset` 查是否被 UI 劫持焦点，再用 Aura `inject_input_action` 绕过按键映射做二分定因 |
 | PIE 模拟按键能动，但用户物理键盘 WASD（甚至英文键盘）全部没反应 | ① 先搜日志 `LogAura.*Autopilot` 与 `LogAuraGamerMedia`：若见 `While the run plays, your keyboard, mouse and gamepads don't reach the game` + `NoCapture`，说明云端 Autopilot 后台录制未收尾，等 `Recording stopped` 或重启编辑器；② 否则查 `LogWindowsTextInputMethodSystem`（中文 IME 吞键）与主 DLL 时间戳（确认 IME 防护代码已持久化编入 DLL） |
 | 之前改好的 C++ 功能重启 UE 后“回退失效” | 对比 `.cpp` 与 `Binaries/Win64/UnrealEditor-<Module>.dll` 的 `LastWriteTime`：若 DLL 更旧且存在 `*.patch_0.exe`，说明上次只跑了 Live Coding 未持久落盘，执行 `ue_ed.rebuild_and_restart_editor` 重编主 DLL |
+| UE 5.9 C++ 编译报 `C1083: Cannot open include file: 'Particles/ParticleSystem.h'` | UE 5.9 已将 Cascade 拆入 `CascadeRuntime` 模块；在 `.Build.cs` 中添加 `"CascadeRuntime"` 依赖，并将 `UGameplayStatics::SpawnEmitter*` 改为 `#include "CascadeFunctionLibrary.h"` + `UCascadeFunctionLibrary::SpawnEmitter*` 后重编 |
+| 重命名 C++ `USaveGame` 并配置 `[CoreRedirects]` 后旧 `.sav` 仍报 `Failed to find object` 加载失败 | `UGameplayStatics::LoadGameFromMemory` 不查 `[CoreRedirects]` 解析头部类名；改由 `LoadDataFromSlot` 读头部后用 `FCoreRedirects::GetRedirectedName(Type_Class, ...)` 解析目标 `UClass` 并反序列化，成功后静默回写升级 `.sav` |
 | `unreal_mcp` 调 `LiveCodingToolset.*` 报 `Tool ... not found` | 当前 UE 5.9 `call_tool` 对该 Toolset 存在路由问题，直接改用 `ue_ed.trigger_live_coding`（调试热重载）或 `ue_ed.rebuild_and_restart_editor`（持久化重编） |
 | 材质/贴花退化为灰白默认网格（`DefaultMaterial`）或 `CollectionParameter` 呈 `None` | 查 `Engine.LogSubsystem(LogMaterial)` 是否报 `Failed to compile Material`；若近期改过 `MPC`，用 `ObjectToolset.GetProperties` 核对 `scalarParameters`/`vectorParameters` 的 `id`（GUID）是否与引用材质中的 `ParameterId` 一致，恢复原 GUID 后对引用材质执行 `ReloadAsset` + `Recompile` |
+| PIE 中 `execute_python` 用 `await asyncio.sleep()` 后组件 Tick 曲线没动，或 `set_editor_property` 改完一帧后状态被清空 | ① `asyncio.sleep()` 不推进 `UActorComponent::TickComponent()`，改用 `ue_ed.run_verification_sequence` + `start_state_recording` / `wait_pie_seconds` 在引擎侧采样；② `set_editor_property` 在 PIE 会触发 `RerunConstructionScripts()` 重置实例状态与 `AnimInstance`，改用真实输入（`simulate_key_press` / `inject_input_action`）或 `UFUNCTION` |
+| `BlueprintToolset.RetargetNodeClass` 报 `Could not retarget K2Node_VariableGet: node type is unsupported` | `RetargetNodeClass` 不支持 `K2Node_VariableGet`；改用 `GetNodeInfos` 记录原引脚连线，再原地执行 `CreateNode("NewClass.<Prop>")` → `ConnectPins` → `DeleteNode` 替换 |
+| C++ 传 `uint8` 枚举值给蓝图 `UserDefinedEnum` 后命中错误分支（如 FOV/握把错位） | 蓝图 `UserDefinedEnum` 经增删条目后 `NewEnumeratorN` 内部编号与底层 `uint8` 索引可能倒挂；调 `EditorToolset.UserDefinedEnumToolset.GetEnumerators(enum=...)` 核对真实 `value → displayName` 映射表再修正 C++ 枚举值 |
 
 ---
 
@@ -172,10 +182,10 @@
 | 观察维度 | 典型信号 | 建议改进落点 |
 | :--- | :--- | :--- |
 | **1. 工具稳定性与功能缺陷** | 超时、返回空结果、工具报错但实际改了资产、或某刚需能力两套 MCP 都缺 | 提给工具/插件侧修复，或先在 `mcp-best-practices.md` 记入兜底路径 |
-| **2. Schema / 路径 / 参数偏差** | 实际必填参数或返回值与手册/工具描述不一致（如参数名大小写、软路径 vs 包路径要求） | 更新 `ue59-mcp-toolsets.md` 或 `aura-mcp-tools.md` 的精确参数提示 |
+| **2. Schema / 路径 / 参数偏差** | 实际必填参数或返回值与手册/工具描述不一致（如参数名大小写、软路径 vs 包路径要求） | 更新 `ue5.9-mcp-toolsets.md` 或 `aura-mcp-tools.md` 的精确参数提示 |
 | **3. 双 MCP 选型与跨通道坑** | 原首选工具不顺手、另一套明显更稳，或两套交叉操作出现脏缓存/锁死 | 修订 `mcp-best-practices.md` 第 1 节决策矩阵或第 2 节跨通道铁律 |
 | **4. 流程绕路与 Token 浪费** | 某高频任务重复试错多轮、单次读出数据过大、或可用 `PythonScriptingTools` / `run_verification_sequence` 合并 | 沉淀为 `mcp-best-practices.md` 第 4 节的新 Playbook 或优化 `SKILL.md` 步骤 |
-| **5. UE 5.9 / Graph DSL 新坑点** | DSL 某节点语法报错、5.9 新增限制、或引擎内置 `AgentSkillToolset` 新出了更好用的官方技能 | 补充到 `SKILL.md` 第 3 节守则或 `ue59-mcp-toolsets.md` |
+| **5. UE 5.9 / Graph DSL 新坑点** | DSL 某节点语法报错、5.9 新增限制、或引擎内置 `AgentSkillToolset` 新出了更好用的官方技能 | 补充到 `SKILL.md` 第 3 节守则或 `ue5.9-mcp-toolsets.md` |
 | **6. 零额度 / 权限边界异常** | 发现某未隐藏工具触发云端调用/扣费警告，或新版本 Aura 新增了需屏蔽的 `*_agent` | 更新 `mcp_config.json` 的 `AURA_MCP_HIDDEN_TOOLS` 与 `rules/AGENTS.md` |
 
 ### 标准上报模板（精简、可直接驱动迭代）

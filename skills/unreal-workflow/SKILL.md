@@ -8,7 +8,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 由当前 Antigravity 模型（推荐 Gemini 4 Neon）全程主导推理、编码与验证，所有开发与编译均使用本地 MCP（零 Aura 额度消耗）；**PIE 实机验收可根据实际情况在「本地 `ue_ed` PIE 工具链」与「云端 Autopilot（`ue_ed.verification_agent`）」间自由择优，以 Token Efficiency 与产出最大化为目标**。
 
 按需查阅的三份专项参考手册（平时不占上下文，进入专项任务或跨 MCP 协作时按需读取）：
-- UE 5.9 原生 `unreal_mcp` 工具集与引擎内置 80+ 官方 Skill 路径：[UE 5.9 MCP 工具集速查手册](./references/ue59-mcp-toolsets.md)
+- UE 5.9 原生 `unreal_mcp` 工具集与引擎内置 80+ 官方 Skill 路径：[UE 5.9 MCP 工具集速查手册](./references/ue5.9-mcp-toolsets.md)
 - Aura 本地 `ue_ins`（53/53 可调）与 `ue_ed`（107/107 可调，含云端 Autopilot `verification_agent`）速查与 PIE 套路：[Aura 本地 MCP 工具速查手册](./references/aura-mcp-tools.md)
 - 双套 MCP 重叠能力选型矩阵、跨通道防踩坑铁律、Token 优化与 6 套实战 Playbook：[Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md)
 
@@ -65,7 +65,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 - **跨多资产批量操作与聚合降噪**：遇到批量创建/修改多个资产或需要过滤超大查询结果时，使用 `editor_toolset.toolsets.python_scripting.PythonScriptingTools` 在单段编辑器 Python 中调用 `call_tool` 串联处理并只返回聚合结果。
 
 ### 范式 C：扩展领域工具集 + 先加载 UE 5.9 内置官方 Skills
-- **先查引擎自带官方 Skill**：UE 5.9 内置了 80+ 份官方领域 Skill，进入 MetaSounds、Niagara、PCG、Sequencer/ControlRig、UMG/MVVM、TextureGraph、Mutable、Dataflow、C++ 编译排错、日志分析或包体裁剪任务前，先调 `ToolsetRegistry.AgentSkillToolset.ListSkills` 或 `GetSkills({skillPaths: [...]})` 加载对应官方指南（高频路径见 [速查手册](./references/ue59-mcp-toolsets.md)）。
+- **先查引擎自带官方 Skill**：UE 5.9 内置了 80+ 份官方领域 Skill，进入 MetaSounds、Niagara、PCG、Sequencer/ControlRig、UMG/MVVM、TextureGraph、Mutable、Dataflow、C++ 编译排错、日志分析或包体裁剪任务前，先调 `ToolsetRegistry.AgentSkillToolset.ListSkills` 或 `GetSkills({skillPaths: [...]})` 加载对应官方指南（高频路径见 [速查手册](./references/ue5.9-mcp-toolsets.md)）。
 - **直连领域工具集（全部 0 Aura 额度）**：
   - **Fab 资源目录与个人库**：`FabToolset.FabToolset`（`SearchFabListings` / `SearchFabSellers` / `SearchFabMyLibrary` / `GetFabListingDetails` / `InstallFabListing` / `FabSignIn`，支持检索目录、查看已购资源并在用户明确要求时将免费或已购资产直接安装进项目；报告必原样附带 `fabUrl`）
   - **MetaSounds**：`MetaSoundDiscoveryToolset` → `MetaSoundInspectionToolset` → `MetaSoundAuthoringToolset`（列表批量构图）
@@ -75,7 +75,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
   - **AI / Gameplay / UI / 动画 / 性能**：`StateTreeToolset`、`BehaviorTreeToolset`、`EnvironmentQueryToolset`、`GASToolsets.*`、`GameplayTagsToolset`、`NavMeshToolset`、`WidgetBlueprintEditorSubsystem`、`MVVMToolset`、`CommonUIToolset`、`ControlRigTools`、`IKRigEditor.*`、`PerfToolset.*`、`SceneCaptureToolset`、`LiveCodingToolset`、`AutomationTestToolset`、`Engine.ConsoleSubsystem`、`Engine.LogSubsystem`
 
 ### 范式 D：Python 自动化底座 —— 将重复操作沉淀为稳定、可复用的脚本
-- **适用边界**：凡涉及**规则明确、重复性高、要求确定性结果**的编辑器任务，优先利用 UE 5.9 扩展覆盖音频、MetaSounds、建模、物理、Niagara、材质、PCG、网络、UI、Sequencer 与动画的 Python API，通过 `editor_toolset.toolsets.python_scripting.PythonScriptingTools`（首次先 `read_me`，调用 API 前用 `search_symbols` / `get_symbol` 核实当前编辑器会话真实签名，再用 `execute_python` 组合 `call_tool` 执行）完成，而非靠 LLM 手工单步循环。
+- **适用边界**：凡涉及**规则明确、重复性高、要求确定性结果**的编辑器任务，优先利用 UE 5.9 扩展覆盖音频、MetaSounds、建模、物理、Niagara、材质、PCG、网络、UI、Sequencer 与动画的 Python API，通过 `editor_toolset.toolsets.python_scripting.PythonScriptingTools`（首次先 `read_me`，调用 API 前用 `search_symbols` / `get_symbol` 核实当前编辑器会话真实签名，再用 `execute_python` 传入 `CodeBlock` 对象 `{"script":{"content":"...","language":"Python"}}` 并以 `assert` 或 `unreal.log` + `get_unreal_output_logs` 回收结果）完成，而非靠 LLM 手工单步循环。
 - **三大工程落点**：
   1. **批量资产与场景处理**：资产命名规范校验（联动 `ue5-epic-cpp-standard` 资产命名指南）、材质批量替换、LOD 检查、关卡批量清理与元数据/标签补全。
   2. **跨工具链协同**：连接 CI/CD、构建系统、外部文档/需求拆解与编辑器实操（可结合 `/Skills/Engine/unreal-headless-run` 做无头批处理）。
@@ -121,7 +121,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 - **编译与日志检查**：资产修改后执行 `CompileBlueprint` + `SaveAsset`；C++ 改动在调试阶段可用 `ue_ed.trigger_live_coding` 秒级热重载，但**热重载补丁（`.patch_N.exe`）重启编辑器后即失效**，准备交付或涉及头文件/反射宏/类布局/`.Build.cs` 的持久修复须调用 `ue_ed.rebuild_and_restart_editor` 更新磁盘主 DLL（`Binaries/Win64/UnrealEditor-<Module>.dll`）。随后用 `ObjectToolset.GetProperties` / `BlueprintDslToolset.Read` 回读关键变化，并用 `Engine.LogSubsystem`（或 `get_unreal_output_logs`）检查警告与报错。
 - **PIE 实机验收闭环（以 Token Efficiency 与产出最大化为目标自由择优）**：涉及移动（如 WASD）、输入映射、镜头/武器/特效位置、碰撞触发或 UI 交互的修改，编译落盘并确保本地 PIE 已关闭后，按任务特征自由选择最合适方案：
-  1. **本地 PIE 代理（Neon 驱动 `ue_ed` 本地 PIE 工具链，0 Aura 额度）**：适合**快速定点回归、纯数值/输入位移验证、逐像素调参迭代、多轮连续启停 PIE，或需避免云端排队与物理键鼠隔离**的场景：`start_pie`（自动挂载 t=0 后台录制）→ `run_verification_sequence`（一次往返串联 `set_player_transform` / `inject_input_action` / `simulate_key_press` / `wait_pie_seconds` / `capture_pie_frame` 并同帧采样属性）→ 按需 `measure_image` / `start_state_recording` / `record_burst` / `attach_pie_frames` / `ui_snapshot` → `stop_pie`（确认 `is_pie_active: false`）。
+  1. **本地 PIE 代理（Neon 驱动 `ue_ed` 本地 PIE 工具链，0 Aura 额度）**：适合**快速定点回归、纯数值/输入位移验证、逐像素调参迭代、多轮连续启停 PIE，或需避免云端排队与物理键鼠隔离**的场景：`start_pie`（自动挂载 t=0 后台录制）→ `run_verification_sequence`（一次往返串联 `set_player_transform` / `inject_input_action` / `simulate_key_press` / `wait_pie_seconds` / `capture_pie_frame` 并同帧采样属性）→ 按需 `measure_image` / `start_state_recording` / `record_burst` / `attach_pie_frames` / `ui_snapshot`；**涉及 PIE 内 UMG 按钮点击或下拉框（`ComboBoxString`）选值时**，优先搭配 UE 5.9 原生 `WidgetFinder.WidgetFinderSubsystem`（`StartService` → `Query` → 测完 `StopService`）与 `WidgetExecutor.WidgetExecutorSubsystem`（`ActivateWindow` → `Click` / `SelectOption`），规避浮动 PIE 窗口未置前导致 `ue_ed.ui_perform` 出现 `up: handled=false` → `stop_pie`（确认 `is_pie_active: false`）。
   2. **云端 Autopilot（`ue_ed.verification_agent`，消耗 Aura 额度）**：适合**长链路自主探索式 Playtest、多阶段综合玩法回归，或需要独立云端视角产出 `SUBFEATURES` / `VERDICT` 与 `<Video>/path.mp4</Video>` 录像**的场景。调用前必须遵守 Pre-Invocation Rules（① 不提前截 PIE/编辑器图，防超过 4 MB `PAYLOAD_TOO_LARGE`；② 不手动切关卡，改传 `relevant_data.level_name`；③ 先只读搜证并仅传已确认的 Actor/属性事实；④ 运行期间禁止并发写入 UE 工程，且待 `LogAuraGamerMedia: Recording stopped` 后再手动进 PIE）；严禁读取 `session.json`/token 或探测未公开计费接口，遇额度不足/限额/桥接错误时自动切回本地 `ue_ed` PIE 工具链。
   3. **补充回退（UE 5.9 原生 `unreal_mcp`）**：仅当需要 `RewindDebuggerToolset` 时间轴/Visual Logger 回放、`UMGDebuggerSubsystem`、`CommonUIToolset` 或 `ue_ed` 不可用时使用，不优先用原生 `StartPIE` + 手写 Python 截图替代 `ue_ed`。
 - **如实分层交付**：默认中文交付，先给结论，再列出资产路径、回读值、编译状态、PIE 实测结果与备份路径；严格区分 **工具返回成功 / 回读一致 / 编译通过 / 本地 PIE 实测通过**，未实测项明确标注。面向 Aura 开发者的报告按约定使用英文并打包相关证据。

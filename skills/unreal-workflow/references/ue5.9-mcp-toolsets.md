@@ -22,6 +22,7 @@
   - `Docs` / `Read` / `Schema` / `Edit` / `Write`：覆盖 AnimGraph、状态机与过渡规则
 - **配套蓝图结构工具**：`BlueprintToolsets.BlueprintToolset`
   - 声明与管理：`AddVariable`、`AddStructVariable`、`AddObjectVariable`、`AddFunctionGraph`、`AddEvent`、`AddEventDispatcher`、`AddTimeline`、`AddInterface`、`SetParent`、`ApplyInstanceChanges`、`ArrangeGraphLayered`、`CompileBlueprint`
+  - **跨类节点改绑限制（实测）**：`RetargetNodeClass` **不支持 `K2Node_VariableGet`**（调用会报 `node type is unsupported or does not reference old_class`）；需要将旧蓝图成员读取节点（如 `BP_Old.*`）改绑为新父类原生属性（如 `NewBase.*`）时，直接用 `GetNodeInfos` 记录连线后执行 `CreateNode("NewBase.<Prop>")` → `ConnectPins` → `DeleteNode` 原地替换。
   - **网络同步（Networking）**：`SetVariableReplication`（`REP_NOTIFY` 自动建 `OnRep_`）、`GetVariableReplication`、`SetEventReplication`、`GetEventReplication`、`GetClassSettings`、`SetClassSettings`
   - 可视化差异导出：`editor_toolset.toolsets.blueprint_diff.BlueprintDiffTools`（`diff_blueprint_html` 工作区对比仓库修订、`diff_blueprint_revisions_html` 双修订对比、`diff_changelist_blueprints_html` 按 changelist 批量输出编辑器风格 HTML Diff）
 
@@ -42,7 +43,7 @@
 | 项目资产地图与依赖拓扑 | `EditorToolset.AssetToolset` | `FindAssets`、`GetDependencies`、`GetReferencers`、`GetAssetClass`、`GetAssetTags`、`GetMetadataTags`、`ValidateAssets`、`SaveAsset`、`FixUpRedirectors` |
 | **UAsset / CDO / 组件 → 结构化 JSON & Schema** | `EditorToolset.ObjectToolset` | `ListProperties`（轻量路径+容器数量）→ `GetPropertySchema`（JSON Schema）→ `GetProperties` / `SetProperties` / `ResetProperties`、`SearchSubclasses` |
 | UMG 结构与绑定静态分析 | `WidgetStaticAnalysisToolset.WidgetStaticAnalysisToolset` | `DescribeWidget`、`GetWidgetTreeDepth`、`GetWidgetConnectionMap`、`GetViewModelConnectionMap`、`TraceWidgetPropertyOverrides` |
-| 数据资产 / 表 / 结构体 / 枚举 | `EditorToolset.DataAssetToolset`、`DataTableToolset`、`CurveTableToolset`、`StringTableToolset`、`UserDefinedStructToolset`、`UserDefinedEnumToolset` | 读写、导入导出、`DataAssetToolset` 支持 Diff |
+| 数据资产 / 表 / 结构体 / 枚举 | `EditorToolset.DataAssetToolset`、`DataTableToolset`、`CurveTableToolset`、`StringTableToolset`、`UserDefinedStructToolset`、`UserDefinedEnumToolset` | 读写、导入导出、`DataAssetToolset` 支持 Diff；**桥接 C++ `uint8` / `UENUM` 与蓝图 `UserDefinedEnum` 前，务必先用 `UserDefinedEnumToolset.GetEnumerators(enum=...)` 核对真实 `index / value / displayName` 映射**（历史上增删过条目的 `UserDefinedEnum` 其 `NewEnumeratorN` 内部名后缀常与底层 `uint8` 索引倒挂，切勿按编号后缀臆断） |
 | 编辑器内 Python 自动化底座 | `editor_toolset.toolsets.python_scripting.PythonScriptingTools` | `read_me`（首次必读）→ `search_symbols` / `get_symbol`（查实时 `unreal` API 与已注册 Toolset）→ `execute_python`（脚本内直接调 `call_tool` 串联多资产操作并过滤聚合后再返回） |
 
 ---
@@ -51,7 +52,14 @@
 
 ### Python 自动化底座（`PythonScriptingTools`）
 - **UE 5.9 Python API 扩展覆盖**：音频、MetaSounds、建模、物理、Niagara、材质、PCG、网络、UI、Sequencer、动画等全领域。
-- **标准用法**：每会话首次执行前先调 `read_me`；调用不熟悉的 `unreal` API 前用 `search_symbols` + `get_symbol` 核实当前编辑器会话真实签名，绝不凭旧版记忆硬写；在 `execute_python` 中可直接用 `call_tool` 串联多工具并只打印精简 JSON 汇总。
+- **标准用法**：每会话首次执行前先调 `read_me`；调用不熟悉的 `unreal` API 前用 `search_symbols` + `get_symbol` 核实当前编辑器会话真实签名，绝不凭旧版记忆硬写；在 `execute_python` 中可直接调用 `unreal.*` 与引擎内已注册 Toolset 批量串联多资产操作。
+- **入参格式与输出回收约定（实测坑点）**：
+  - `execute_python` 的 `script` 参数必须为 `CodeBlock` 对象：`{"script": {"content": "<python代码>", "language": "Python"}}`（直接传纯字符串会报参数类型错误）；
+  - 脚本**末尾一行若为表达式**（如 `dict`、`list`、`str`），其求值结果会直接序列化回传至 `returnValue`（无需绕道日志）；仅当脚本以语句结束或返回 `None` 时 `returnValue` 才为空字符串；`print()` 写入 `LogPython` 而不进入 `returnValue`，必要时可在脚本内使用 `assert` 或 `unreal.log("<TAG> ...")` 配合 `Engine.LogSubsystem` / `ue_ins.get_unreal_output_logs` 排查；
+  - 批量盘点蓝图父类时，`Blueprint` 对象不暴露 `parent_class` 属性且 `BlueprintGeneratedClass` 无 `get_super_class()`，应直接读取 `AssetData.get_tag_value("ParentClass")`（无需加载资产即可获取父类路径）；
+  - **PIE 态运行期两大坑点（实测）**：
+    1. 在 `execute_python` 内使用 `await asyncio.sleep(...)` 不会推进 PIE 的 `UActorComponent::TickComponent()`；验收 Tick 驱动的曲线、弹簧或短脉冲（如 0.2s 跳跃/后坐力）应改用 `ue_ed.run_verification_sequence` + `start_state_recording` / `wait_pie_seconds` 在引擎侧单次原子采样，避免跨轮次 LLM 思考间隙吃掉短时间轴；
+    2. 严禁对运行中 PIE 的 Actor/Component 调用 `set_editor_property(...)`——UE Python 的 `set_editor_property` 会触发 `PostEditChangeProperty` → `AActor::RerunConstructionScripts()`，导致蓝图实例变量、`Transient` C++ 指针和 `AnimInstance` 在下一帧被静默重置；PIE 驱动状态应通过真实输入（`simulate_key_press` / `inject_input_action`）或 `UFUNCTION` 方法。
 - **典型工程场景**：
   - **批量资产与场景处理**：资产命名规范校验、材质批量替换、LOD 检查、关卡批量清理、元数据/标签规范化；
   - **跨工具链协同**：结合 `/Skills/Engine/unreal-headless-run` 对接 CI/CD、构建系统与外部需求/文档自动化流程；
@@ -109,7 +117,7 @@
 | **PCG 程序化生成** | `PCGToolset.PCGToolset`（32）<br>`PCGToolset.PCGSpatialToolset`<br>`PCGEditor.PCGEditorSubsystem`（42） | 构建与执行 PCG 图、检查 `GetNodeDataView`、`RunPCGInstantGraph` 即时空间批处理 |
 | **Networking / 回放排查** | `BlueprintToolsets.BlueprintToolset`（复制/RPC）<br>`EditorToolset.ObjectToolset`（复制属性）<br>`RewindDebuggerToolset.RewindDebuggerToolset`<br>`RewindDebuggerVLogToolset.RewindDebuggerVLogToolset` | 配 `REP_NOTIFY` / RPC、查状态同步与时间轴事件/Visual Logger 回放 |
 | **AI & Gameplay** | `state_tree_toolset.state_tree.StateTreeToolset`（49）<br>`AIModuleToolset.BehaviorTreeToolset`<br>`AIModuleToolset.EnvironmentQueryToolset`<br>`GASToolsets.GameplayAbilityToolset` / `GameplayCueToolset` / `AttributeSetToolset` / `AbilitySystemInspectorToolset`<br>`GameplayTagsToolset.GameplayTagsToolset`<br>`NavMeshToolset.NavMeshToolset`<br>`WorldConditionsToolset.WorldConditionTools`<br>`GameFeaturesToolset.GameFeaturesToolset` | StateTree/BT/EQS 全编辑、GAS 资产与运行时 ASC 检查、NavMesh 可达性查询、GameFeatures 生命周期 |
-| **UMG / MVVM / CommonUI / Slate** | `UMGEditor.WidgetBlueprintEditorSubsystem`<br>`UMGEditor.UMGDebuggerSubsystem`<br>`MVVMToolset.MVVMToolset`（36）<br>`CommonUIToolset.CommonUIToolset`<br>`WidgetFinder.WidgetFinderSubsystem`<br>`WidgetExecutor.WidgetExecutorSubsystem`<br>`SlateInspectorToolset.SlateInspectorToolset`<br>`SlateDebugger.SlateDebuggerSubsystem` | 控件树编辑、MVVM ViewModel 与绑定、CommonUI 焦点/路由调试、Widget 生命周期日志、Slate 自动化点击 |
+| **UMG / MVVM / CommonUI / Slate** | `UMGEditor.WidgetBlueprintEditorSubsystem`<br>`UMGEditor.UMGDebuggerSubsystem`<br>`MVVMToolset.MVVMToolset`（36）<br>`CommonUIToolset.CommonUIToolset`<br>`WidgetFinder.WidgetFinderSubsystem`<br>`WidgetExecutor.WidgetExecutorSubsystem`<br>`SlateInspectorToolset.SlateInspectorToolset`<br>`SlateDebugger.SlateDebuggerSubsystem` | 控件树编辑、MVVM ViewModel 与绑定、CommonUI 焦点/路由调试、Widget 生命周期日志；PIE 活体 UI 操控推荐 `WidgetFinder`（`StartService`/`Query`/`StopService`）→ `WidgetExecutor`（`ActivateWindow`/`Click`/`SelectOption`） |
 | **材质 / 网格 / 纹理 / 物理 / 变形** | `EditorToolset.MaterialToolset` / `MaterialInstanceToolset`<br>`EditorToolset.StaticMeshToolset` / `SkeletalMeshToolset`<br>`SkeletalMeshEditor.SkeletalMeshEditorSubsystem`<br>`EditorToolset.TextureToolset` / `CurveAtlasToolset`<br>`TextureGraphToolset.TextureGraphTools`<br>`PhysicsToolsets.PhysicsAssetToolset`<br>`ChaosClothAssetToolset.ChaosClothAssetToolset`<br>`DataflowEditor.DataflowScriptingSubsystem`<br>`CustomizableObjectEditor.CustomizableObjectScriptingSubsystem`<br>`OptimusScripting.DeformerGraphScriptingSubsystem` | 材质表达式图与 Diff、静态/骨骼网格 LOD/插槽/碰撞/Nanite、程序化 TextureGraph、物理资产、布料 Dataflow、Mutable CO、Deformer Graph |
 | **动画 / ControlRig / Sequencer** | `AnimBlueprintToolset.AnimBlueprintDslToolset`<br>`animation_toolset.toolsets.controlrig.ControlRigTools`<br>`IKRigEditor.IKRigToolset` / `IKRigSolverToolset` / `IKRetargeterToolset` / `IKRetargetOpToolset` / `IKRetargetEvaluationToolset`<br>`LevelSequenceEditor.LevelSequenceEditorSubsystem`<br>`AnimationAssistantToolset.SequencerDirectorToolset`<br>`SequencerScripting.*` / `SequenceValidator.SequenceValidatorSubsystem` | AnimBP DSL、Control Rig 图编辑、IK Rig 与批量重定向、Sequencer 轨道/事件/校验 |
 | **关卡 / 视口 / 输入 / 录制 / 性能 / 编译** | `EditorToolset.LevelToolset` / `ActorToolset` / `EditorAppToolset`<br>`Engine.WorldPartitionBlueprintLibrary`<br>`InputToolset.InputToolset`<br>`SceneCaptureToolset.SceneCaptureToolset`<br>`PerfToolset.StatsToolset` / `GpuProfilerToolset` / `CsvProfilerToolset` / `MemoryToolset`<br>`LiveCodingToolset.LiveCodingToolset`（注：当前 5.9 `call_tool` 路由可能报 `Tool not found`，编译优先改用 `ue_ed.trigger_live_coding` / `rebuild_and_restart_editor`）<br>`AutomationTestToolset.AutomationTestToolset`<br>`Engine.ConsoleSubsystem` / `Engine.LogSubsystem`<br>`ConfigSettingsToolset.ConfigSettingsToolset`<br>`SourceControl.SourceControlHelpers` / `FabToolset.FabToolset` | 关卡/WP/Actor 编辑、PIE 控制与按键注入、视口截图/MP4 录制/诊断视图、CPU/GPU/CSV 性能分析、Live Coding、自动化测试、CVar 与日志 |

@@ -21,7 +21,7 @@
 | `aura-conversations` | [skills/aura-conversations/SKILL.md](skills/aura-conversations/SKILL.md) | 查看、读取或同步真实 Aura 对话记录，附带项目关联脚本 [link-conversation-project.mjs](scripts/link-conversation-project.mjs)。 |
 
 `unreal-workflow` 按需参考手册（Progressive Disclosure，平时零上下文占用）：
-- [UE 5.9 MCP 工具集速查手册](skills/unreal-workflow/references/ue59-mcp-toolsets.md)
+- [UE 5.9 MCP 工具集速查手册](skills/unreal-workflow/references/ue5.9-mcp-toolsets.md)
 - [Aura 本地 MCP 工具速查手册](skills/unreal-workflow/references/aura-mcp-tools.md)
 - [Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](skills/unreal-workflow/references/mcp-best-practices.md)
 
@@ -53,7 +53,7 @@ git clone https://github.com/RookieLouis/Antigravity-Aura.git "$HOME\.gemini\con
 - **Lightweight Stdio Schema & Name-Length Proxy**: [scripts/mcp-schema-proxy.mjs](scripts/mcp-schema-proxy.mjs) (zero dependencies, never touches Aura source code; inlines `$defs`/`$ref`, strips invalid `default: null`, and deterministically aliases over-length tool names to stay within Antigravity's 64-char prefixed tool name limit, unlocking 53/53 `ue_ins` and 106/106 `ue_ed` tools).
 - **Sanitized MCP config template**: [mcp_config.example.json](mcp_config.example.json) with verified `AURA_MCP_HIDDEN_TOOLS` filters (`mcp_config.json` stays gitignored for machine-local paths).
 - **Skills & on-demand references**:
-  - **`unreal-workflow`** ([SKILL.md](skills/unreal-workflow/SKILL.md)) + progressive-disclosure references: [UE 5.9 MCP Toolsets](skills/unreal-workflow/references/ue59-mcp-toolsets.md), [Aura Local MCP Tools](skills/unreal-workflow/references/aura-mcp-tools.md), and [Cross-MCP Best Practices & Playbooks](skills/unreal-workflow/references/mcp-best-practices.md).
+  - **`unreal-workflow`** ([SKILL.md](skills/unreal-workflow/SKILL.md)) + progressive-disclosure references: [UE 5.9 MCP Toolsets](skills/unreal-workflow/references/ue5.9-mcp-toolsets.md), [Aura Local MCP Tools](skills/unreal-workflow/references/aura-mcp-tools.md), and [Cross-MCP Best Practices & Playbooks](skills/unreal-workflow/references/mcp-best-practices.md).
   - **`aura-diagnostics`** ([SKILL.md](skills/aura-diagnostics/SKILL.md)): 5-layer Antigravity-Aura MCP diagnostics.
   - **`aura-app-workflow`** and **`aura-conversations`**.
 

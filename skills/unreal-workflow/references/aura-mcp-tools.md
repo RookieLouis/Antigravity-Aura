@@ -42,7 +42,7 @@ Antigravity 对插件 MCP 工具名存在 `len("mcp_<plugin>_<server>_<tool>") <
 | **编辑器状态检查与 C++ 全量重编重启** | `ue_ins.get_editor_status`、`launch_unreal_project`、`ue_ed.rebuild_and_restart_editor` | 一键处理无头/完整编辑器状态与冷重启重编 |
 | **蓝图组件属性、元数据 `specifiers`、子图与排版** | `get_blueprint_component_properties`、`edit_blueprint`、`tidy_blueprint_graph`、`collapse_graph`、`uncollapse_subgraph` | 补充 UE 5.9 Graph DSL 之外的快捷封装 |
 
-> 其余如 **蓝图/动画蓝图整图编写（Graph DSL）**、**UAsset/CDO 结构化 JSON 读写（`ObjectToolset`）**、**MetaSounds / Niagara / PCG / StateTree / MVVM / CommonUI / ControlRig / IKRig / Sequencer / Perf / NavMesh / 控制台 / 项目设置** 等，直接使用 UE 5.9 原生 `unreal_mcp`，见 [UE 5.9 MCP 工具集速查手册](./ue59-mcp-toolsets.md)。
+> 其余如 **蓝图/动画蓝图整图编写（Graph DSL）**、**UAsset/CDO 结构化 JSON 读写（`ObjectToolset`）**、**MetaSounds / Niagara / PCG / StateTree / MVVM / CommonUI / ControlRig / IKRig / Sequencer / Perf / NavMesh / 控制台 / 项目设置** 等，直接使用 UE 5.9 原生 `unreal_mcp`，见 [UE 5.9 MCP 工具集速查手册](./ue5.9-mcp-toolsets.md)。
 
 ---
 
