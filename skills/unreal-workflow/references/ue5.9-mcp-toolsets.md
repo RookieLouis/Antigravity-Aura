@@ -40,7 +40,7 @@
 
 | 目的 | 推荐 Toolset | 核心工具 |
 | :--- | :--- | :--- |
-| 项目资产地图与依赖拓扑 | `EditorToolset.AssetToolset` | `FindAssets`、`GetDependencies`、`GetReferencers`、`GetAssetClass`、`GetAssetTags`、`GetMetadataTags`、`ValidateAssets`、`SaveAsset`、`FixUpRedirectors` |
+| 项目资产地图与依赖拓扑 | `EditorToolset.AssetToolset` | `FindAssets`、`GetDependencies`、`GetReferencers`、`GetAssetClass`、`GetAssetTags`、`GetMetadataTags`、`ValidateAssets`、`SaveAsset`、`FixUpRedirectors`（注：5.9 `AssetToolset` 不含 `RenameAsset`；无损改名推荐在单段 `PythonScriptingTools.execute_python` 内执行 `unreal.EditorAssetLibrary.rename_asset(old, new)` 后串行调用 `await call_tool("EditorToolset.AssetToolset.FixUpRedirectors", path=old, bDeleteRedirectors=True)`） |
 | **UAsset / CDO / 组件 → 结构化 JSON & Schema** | `EditorToolset.ObjectToolset` | `ListProperties`（轻量路径+容器数量）→ `GetPropertySchema`（JSON Schema）→ `GetProperties` / `SetProperties` / `ResetProperties`、`SearchSubclasses` |
 | UMG 结构与绑定静态分析 | `WidgetStaticAnalysisToolset.WidgetStaticAnalysisToolset` | `DescribeWidget`、`GetWidgetTreeDepth`、`GetWidgetConnectionMap`、`GetViewModelConnectionMap`、`TraceWidgetPropertyOverrides` |
 | 数据资产 / 表 / 结构体 / 枚举 | `EditorToolset.DataAssetToolset`、`DataTableToolset`、`CurveTableToolset`、`StringTableToolset`、`UserDefinedStructToolset`、`UserDefinedEnumToolset` | 读写、导入导出、`DataAssetToolset` 支持 Diff；**桥接 C++ `uint8` / `UENUM` 与蓝图 `UserDefinedEnum` 前，务必先用 `UserDefinedEnumToolset.GetEnumerators(enum=...)` 核对真实 `index / value / displayName` 映射**（历史上增删过条目的 `UserDefinedEnum` 其 `NewEnumeratorN` 内部名后缀常与底层 `uint8` 索引倒挂，切勿按编号后缀臆断） |
