@@ -1,6 +1,6 @@
 # Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南
 
-> 本手册作为 `unreal-workflow` 的第三份按需参考文档，聚焦 **如何在 Gemini 4 Neon 主导下，把 UE 5.9 原生 `unreal_mcp`、Aura 本地 `ue_ins` / `ue_ed` MCP（经 `scripts/mcp-schema-proxy.mjs` 全量解锁）以及已安装的 `ue5-architecture` / `ue5-epic-cpp-standard` 规范 Skill 配合到极致**，做到：**选型不纠结、跨通道不撞车、上下文省 token、除 Autopilot 外 0 Aura 额度消耗**。
+> 本手册作为 `unreal-workflow` 的第三份按需参考文档，聚焦 **如何在当前 Antigravity 主模型（如 Neon）主导下，把 UE 5.9 原生 `unreal_mcp`、Aura 本地 `ue_ins` / `ue_ed` MCP（经 `scripts/mcp-schema-proxy.mjs` 全量解锁）以及已安装的 `ue5-architecture` / `ue5-epic-cpp-standard` 规范 Skill 配合到极致**，做到：**选型不纠结、跨通道不撞车、上下文省 token、除 Autopilot 外 0 Aura 额度消耗**。
 >
 > 具体工具名清单另见：[UE 5.9 MCP 工具集速查手册](./ue5.9-mcp-toolsets.md) 与 [Aura 本地 MCP 工具速查手册](./aura-mcp-tools.md)。
 
@@ -19,7 +19,7 @@
 | **MetaSounds / Niagara / PCG / StateTree / Sequencer / ControlRig / IKRig** | UE 5.9 对应原生 Toolsets + 引擎内置 `AgentSkillToolset` | Aura `lock_vfx_plan` / `lock_edit_plan` / `fetch_niagara_skill` / `fetch_audio_skill` | UE 5.9 工具粒度和官方技能覆盖最全（如 Niagara 46 工具、PCG 75 工具、StateTree 49 工具、MetaSound 列表批建） |
 | **关卡 Actor 读写** | 编辑态：UE 5.9 `LevelToolset` / `ActorToolset` / `WorldPartitionBlueprintLibrary`<br>PIE 活体场景：Aura `survey_pie_scene` / `pie_scene_edit` | 互为补充 | 编辑态全走 UE 5.9 原生工具（Aura 的 `find_level_actors`/`edit_level_actors` 属 `epic_tools_disabled` 已屏蔽）；PIE 运行时批改用 Aura `pie_scene_edit` |
 | **UV 展开、贴图烘焙与本地法线** | Aura `check_uv_mapping` / `auto_uv` / `bake_*` / `derive_normal_map` | UE 5.9 `StaticMeshToolset` / `TextureToolset` | Aura 封装了完整的 Modeling Mode AutoUV + Bake 与纯本地无 AI 法线派生 |
-| **PIE 实机自动化验收与视觉测量** | **按 Token Efficiency 与产出最大化自由择优**：<br>• **本地 PIE 代理（0 额度）**：Neon 驱动 Aura `ue_ed` 本地 PIE 工具链（`start_pie`、`run_verification_sequence`、`capture_pie_frame`、`start_pie_recording`、`measure_image`、`stop_pie`）<br>• **云端 Autopilot（按需）**：Aura `ue_ed.verification_agent` | **补充回退**：UE 5.9 `RewindDebuggerToolset` / `UMGDebuggerSubsystem` / `CommonUIToolset`（`ue_ed` 不可用时才回退 `StartPIE`） | 定点回归、输入/位移/数值校验、连续多次 PIE 启停与逐像素调参优先本地 `ue_ed` 套件（秒级闭环、Token 省、不锁物理键鼠）；长链路自主探索 Playtest 或需独立云端 `<Video>` 报告时按需调用 `verification_agent`（额度不足/报错自动回退本地） |
+| **PIE 实机自动化验收与视觉测量** | **按 Token Efficiency 与产出最大化自由择优**：<br>• **本地 PIE 代理（0 额度）**：由当前主模型驱动 Aura `ue_ed` 本地 PIE 工具链（`start_pie`、`run_verification_sequence`、`capture_pie_frame`、`start_pie_recording`、`measure_image`、`stop_pie`）<br>• **云端 Autopilot（按需）**：Aura `ue_ed.verification_agent` | **补充回退**：UE 5.9 `RewindDebuggerToolset` / `UMGDebuggerSubsystem` / `CommonUIToolset`（`ue_ed` 不可用时才回退 `StartPIE`） | 定点回归、输入/位移/数值校验、连续多次 PIE 启停与逐像素调参优先本地 `ue_ed` 套件（秒级闭环、Token 省、不锁物理键鼠）；长链路自主探索 Playtest 或需独立云端 `<Video>` 报告时按需调用 `verification_agent`（额度不足/报错自动回退本地） |
 | **Fab 资产检索与安装** | UE 5.9 `FabToolset.FabToolset`（搜索市场/个人库并直接安装免费或已购资产进编辑器） | Aura `ue_ed.search_fab` / `add_fab_asset_to_project`（仅打开浏览器） | UE 5.9 `FabToolset` 直连用户 Fab 会话且支持一键安装 `unreal-engine`/`glb`/`fbx`/`metahuman`；展示必原样附带 `fabUrl` |
 | **编辑器 Python 批处理与自动化沉淀** | 批量资产/场景处理、规范巡检、跨工具链协同与结果聚合：UE 5.9 `PythonScriptingTools`（`read_me` → `search_symbols`/`get_symbol` → `execute_python` 内调 `call_tool`） | 单步只读/写入：Aura `ue_ins.execute_unreal_python_readonly` / `ue_ed.execute_unreal_python` | UE 5.9 覆盖音频/MetaSounds/建模/物理/Niagara/材质/PCG/网络/UI/Sequencer/动画全领域 Python API，适合沉淀确定性、可复用的团队自动化脚本 |
 | **C++ 源码与编译** | 读写代码：Antigravity 原生文件工具<br>函数体快速热重载：Aura `ue_ed.trigger_live_coding`（秒级，不跨重启）<br>持久落盘主 DLL / 头文件与 `.Build.cs` 改动：Aura `ue_ed.rebuild_and_restart_editor` | Aura `create_cpp_module` / `recompile_unreal_project` | 避免通过带 UI 确认弹窗的 MCP 写源码；UE 5.9 `unreal_mcp` 的 `LiveCodingToolset` 存在 `Tool not found` 路由问题；Live Coding 补丁重启即失，需持久生效务必走 `rebuild_and_restart_editor` 更新磁盘主 DLL |
@@ -94,7 +94,7 @@
 ### Playbook 2：组件偏移 / 材质过曝 / 视觉 Bug（如枪械红外线位置与亮度）
 1. **属性与着色器定位**：先查 `Engine.LogSubsystem(logCategory="LogMaterial")` 排除材质编译失败回退 `DefaultMaterial`（尤其是引用了 MPC 的材质），再用 `ue_ed.get_blueprint_component_properties` + `ue_ins.get_blueprint_material_properties`（或 UE 5.9 `ObjectToolset.GetProperties`）读取挂载 Socket、RelativeLocation/Rotation、以及材质实例 / MPC 参数。
 2. **建立基线与实机验收（按 Token 效率自由择优）**：
-   - 逐像素调参、组件坐标对齐与快速前后对比，优先由 Neon 驱动 `ue_ed` 本地 PIE 套件：`start_pie` → `run_verification_sequence`（含 `set_player_transform` / `inject_input_action` / `capture_pie_frame`）→ `stop_pie` → `measure_image` 裁切并量化高亮区域 RGB/像素范围与准星相对偏移；
+   - 逐像素调参、组件坐标对齐与快速前后对比，优先由当前主模型驱动 `ue_ed` 本地 PIE 套件：`start_pie` → `run_verification_sequence`（含 `set_player_transform` / `inject_input_action` / `capture_pie_frame`）→ `stop_pie` → `measure_image` 裁切并量化高亮区域 RGB/像素范围与准星相对偏移；
    - 需多视角综合验收、长链路玩法联动或独立 `<Video>` 录像报告时，保存资产、保持 PIE 关闭且不提前截图，直接调用 `ue_ed.verification_agent` 由云端 Autopilot 验收并产出 `VERDICT`（额度受限时自动回退本地）。
 3. **修改与前后对比**：备份原 `.uasset` → 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
 
@@ -173,11 +173,11 @@
 
 ---
 
-## 6. 问题上报与 Skill / 工具持续迭代闭环
+## 6. 实践改进上报与 Skill / 工具持续迭代闭环
 
-每次完成 UE 任务后，先做一次 10 秒快速复盘：若遇到真实阻塞、工具异常、文档偏差或值得固化的新经验，**按下方模板在回复末尾单列 `## 工具与流程改进建议`**；本次顺畅无问题则不输出该小节。
+每次完成 UE 任务后，先做一次 10 秒快速复盘：若遇到真实阻塞、工具异常、文档偏差或值得固化的新经验，**按下方模板在回复末尾单列 `## Skill 与工具流程改进建议`**（与同会话其他自定义 Skill 合并输出）；本次顺畅无问题则不输出该小节。
 
-### 六类高价值观察维度与改进落点映射
+### 七类高价值观察维度与改进落点映射
 
 | 观察维度 | 典型信号 | 建议改进落点 |
 | :--- | :--- | :--- |
@@ -186,17 +186,18 @@
 | **3. 双 MCP 选型与跨通道坑** | 原首选工具不顺手、另一套明显更稳，或两套交叉操作出现脏缓存/锁死 | 修订 `mcp-best-practices.md` 第 1 节决策矩阵或第 2 节跨通道铁律 |
 | **4. 流程绕路与 Token 浪费** | 某高频任务重复试错多轮、单次读出数据过大、或可用 `PythonScriptingTools` / `run_verification_sequence` 合并 | 沉淀为 `mcp-best-practices.md` 第 4 节的新 Playbook 或优化 `SKILL.md` 步骤 |
 | **5. UE 5.9 / Graph DSL 新坑点** | DSL 某节点语法报错、5.9 新增限制、或引擎内置 `AgentSkillToolset` 新出了更好用的官方技能 | 补充到 `SKILL.md` 第 3 节守则或 `ue5.9-mcp-toolsets.md` |
-| **6. 零额度 / 权限边界异常** | 发现某未隐藏工具触发云端调用/扣费警告，或新版本 Aura 新增了需屏蔽的 `*_agent` | 更新 `mcp_config.json` 的 `AURA_MCP_HIDDEN_TOOLS` 与 `rules/AGENTS.md` |
+| **6. 跨 Skill / 跨插件知识沉淀与冲突** | 实测发现架构/BP 迁 C++/C++ 规范坑点仅留在工具文档，或两插件规则口径不一致 | 同步提议更新 `ue5-architecture` / `ue5-epic-cpp-standard` 及对应 `rules/AGENTS.md` |
+| **7. 零额度 / 权限边界异常** | 发现某未隐藏工具触发云端调用/扣费警告，或新版本 Aura 新增了需屏蔽的 `*_agent` | 更新 `mcp_config.json` 的 `AURA_MCP_HIDDEN_TOOLS` 与 `rules/AGENTS.md` |
 
 ### 标准上报模板（精简、可直接驱动迭代）
 
 ```markdown
-## 工具与流程改进建议
+## Skill 与工具流程改进建议
 
-1. **[类型：工具缺陷 / Schema偏差 / 流程绕路 / Skill缺口 / 新坑点 / 额度边界] 一句话标题**
+1. **[类型：工具缺陷 / Schema偏差 / 流程绕路 / Skill缺口 / 新坑点 / 跨Skill协同 / 额度边界] 一句话标题**
    - **涉及对象**：`<MCP服务名 / 工具名>` 或 `<Skill/参考手册路径#小节>`
    - **实测现象**：<简述触发条件、实际报错或绕路过程；未验证的推测明确标注>
    - **改进建议**：<具体改哪份文件怎么改，或工具端建议补什么能力>（如需直接落地请告诉我）
 ```
 
-> **执行边界**：发现问题时先如实上报并给出具体改法，**不未经用户确认擅自改写 `antigravity-aura` 插件或工具源码**；用户确认后再按备份约定落地修改。若用户希望将多轮问题沉淀为持久化日志，或需面向 Aura 开发者提交英文 Issue 报告，再按 `aura-app-workflow` 约定归档。
+> **持续迭代闭环执行边界**：`实践观察 → 实证上报 → 经用户确认后先备份原文件再精准落地并做静态校验 → 提醒是否同步本机源码仓库（公开仓库注意脱敏）→ 下次实战复验是否生效`。**绝不未经用户确认擅自改写插件、Skill 或工具源码**；若需面向 Aura 开发者提交英文 Issue 报告，按 `aura-app-workflow` 约定归档。

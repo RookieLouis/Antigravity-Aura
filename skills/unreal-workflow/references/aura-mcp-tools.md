@@ -9,7 +9,7 @@
 
 ---
 
-## 1. 代理短别名对照表（仅 9 个超长名自动缩短，其余 150 个均保持 Aura 原名）
+## 1. 代理短别名对照表（仅 9 个超长名自动缩短，其余 151 个均保持 Aura 原名）
 
 Antigravity 对插件 MCP 工具名存在 `len("mcp_<plugin>_<server>_<tool>") <= 64` 限制。`scripts/mcp-schema-proxy.mjs` 在 `tools/list` 时仅对超长名生成可读别名，在 `tools/call` 时自动还原原名透传给 Aura，**不修改任何 Aura 源码**：
 
@@ -87,7 +87,7 @@ Antigravity 对插件 MCP 工具名存在 `len("mcp_<plugin>_<server>_<tool>") <
 ## 4. `antigravity-aura_ue_ed` 全量可调用工具（107/107）
 
 ### A. 云端 Autopilot 与本地 PIE 实机自动化验收与录制（33：1 云端按需 + 32 本地零额度，按 Token 效率自由择优）
-- **云端 Autopilot（1，按需选用，消耗 Aura 额度）**：`verification_agent`（适合长链路探索式 Playtest 与独立视角综合 `VERDICT`/`<Video>` 录像；调用前须确保资产已保存且 PIE 已停、不提前截 PIE/编辑器图防 4 MB `PAYLOAD_TOO_LARGE`、不手动开图改传 `relevant_data.level_name`、仅传已实测确认事实；运行至 `Recording stopped` 前会隔离手动 PIE 物理键鼠；若额度不足/限额/桥接失败则自动切回下方 32 个本地工具由 Neon 接管）
+- **云端 Autopilot（1，按需选用，消耗 Aura 额度）**：`verification_agent`（适合长链路探索式 Playtest 与独立视角综合 `VERDICT`/`<Video>` 录像；调用前须确保资产已保存且 PIE 已停、不提前截 PIE/编辑器图防 4 MB `PAYLOAD_TOO_LARGE`、不手动开图改传 `relevant_data.level_name`、仅传已实测确认事实；运行至 `Recording stopped` 前会隔离手动 PIE 物理键鼠；若额度不足/限额/桥接失败则自动切回下方 32 个本地工具由当前 Antigravity 主模型接管）
 - **PIE 控制与测试（8）**：`load_level`（PIE 前切换已保存关卡）、`create_easy_level_for_verification`、`start_pie`、`is_pie_active`（同时返回实时 GPU VRAM 预算与建议最大 PIE 实例数）、`stop_pie`、`wait_pie_seconds`（最多 30s）、`wait_pie_frames`（最多 600 帧）、`run_automation_tests`
 - **一轮式复合验证（1）**：`run_verification_sequence`（把多步顺序 PIE 动作合并为一次往返）
 - **输入与按键注入（6）**：`get_input_mapping_context_keys`（先查 IMC 绑定键位与 Modifier）、`inject_input_action`（按 Enhanced Input 资产路径直触，最稳）、`simulate_key_press`、`simulate_button_press`、`simulate_left_stick`、`simulate_right_stick`
@@ -132,6 +132,6 @@ Antigravity 对插件 MCP 工具名存在 `len("mcp_<plugin>_<server>_<tool>") <
     - **37 个独立运行时不可用的 `"route": "epic"` 代理存根**（脱离 Aura 宿主会返回 `epic_tools_disabled` / `perf_unavailable`，其能力已全部由 UE 5.9 原生 `unreal_mcp` 覆盖）：`search_project_settings`、`get_project_settings`、`set_project_settings`、`reparent_blueprint`、`edit_blueprint_members`、`get_console_variables`、`set_console_variable`、`search_console_commands`、`run_console_command`、`get_object_properties`、`set_object_properties`、`read_undo_history`、`sample_frame_stats`、`inspect_profiler_capture`、`manage_assets`、`inspect_assets`、`inspect_plugins`、`inspect_metasound`、`author_metasound`、`edit_gameplay_tags`、`inspect_gameplay_tags`、`edit_tables`、`inspect_tables`、`edit_gas_assets`、`inspect_gameplay_cues`、`edit_level_actors`、`find_level_actors`、`get_editor_context`、`viewport_view`、`capture_diagnostic_view`、`list_view_modes`、`query_navigation`、`inspect_ability_system`、`run_cheat`、`inspect_ui_focus`、`find_ui_widgets`、`widget_lifetime_log`。
 - **不接入 `aura` (`aura_specialist*`)**：彻底杜绝误触发开发类 Specialist 消耗 Aura credits。
 - **PIE 验收自由择优与额度边界（以 Token Efficiency 与产出最大化为目标）**：
-  - **本地 PIE 代理（0 Aura 额度）**：Neon 驱动第 4.A 节 32 个 `ue_ed` 本地 PIE 工具（`start_pie`、`run_verification_sequence`、`capture_pie_frame`、`measure_image`、`stop_pie` 等），适合快速定点回归、输入/位移/状态采样、多轮调参迭代与连续 PIE 启停。
+  - **本地 PIE 代理（0 Aura 额度）**：由当前 Antigravity 主模型（如 Neon）驱动第 4.A 节 32 个 `ue_ed` 本地 PIE 工具（`start_pie`、`run_verification_sequence`、`capture_pie_frame`、`measure_image`、`stop_pie` 等），适合快速定点回归、输入/位移/状态采样、多轮调参迭代与连续 PIE 启停。
   - **云端 Autopilot（按需选用）**：调用 `ue_ed.verification_agent`，适合长链路自主探索 Playtest 或需独立云端视角视频报告的综合验收；运行期间严禁并发写工程，且需待 `LogAuraGamerMedia: Recording stopped` 收尾后再手工进 PIE（否则手动 PIE 物理键鼠会被 `[Autopilot]` 拦截）。
   - **额度查询边界**：Aura 官方 `ue_ins` / `ue_ed` 均未提供公开的额度/余量读取工具，且严禁读取本机 `session.json`/`*_token.txt` 或探测未公开计费接口；遇到额度不足/5 小时或周限额报错时自动切回本地 PIE 代理完成验收。
