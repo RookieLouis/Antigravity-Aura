@@ -176,6 +176,8 @@
 | `ue_ed.set_player_transform` 设置俯仰角后 FPS 瞄具/视角出现 `2.0x` 异常漂移 | 默认 `rotation_target="both"` 同时倾斜了胶囊体与控制器，与脊椎程序化俯仰叠加；测试 FPS 仰俯角一律传 `rotation_target="controller"`（水平传送保持 `pitch=0`） |
 | UE 5.9 调用 `ue_ed.create_edit_material` 切换 `Masked` / 首次连接 `OpacityMask` 导致编辑器断言崩溃（`TShadowDepthPSCombined`） | 禁止在线触发 `IsMasked(): false → true` 转换；改用 `EditorAssetLibrary.duplicate_asset` 克隆已有 `IsMasked()==true` 的 Masked 母材质，保持 `OpacityMask` 不断开的前提下替换其他节点/参数 |
 | Unreal Python 修改 `StaticMeshSocket`（位置/旋转）在编辑器重启后回退，或旋转轴错位 | ① 构造 `unreal.Rotator` 务必使用关键字参数 `unreal.Rotator(roll=..., pitch=..., yaw=...)`（其位置参数顺序与 C++ `FRotator(Pitch, Yaw, Roll)` 不同）；② 改 Socket 须依次执行 `mesh.modify()` + `sock.modify()` + `sock.set_editor_property(...)` + `save_loaded_asset(mesh, only_if_is_dirty=False)` |
+| `ue_ed.ui_perform` 报 `matched 2 widgets` / 浮动 PIE 按钮 `up: handled=false`，或 `pie_scene_edit` 结构体参数解析失败 | ① 反复开关的 `UUserWidget`（`RemoveFromParent` 后尚未 GC）会让 `ui_perform(widget=...)` 命中多实例报错，且浮动 PIE 未置前时 `SButton` 释放事件易丢；优先用 UE 5.9 `WidgetFinder`/`WidgetExecutor` 或改用 `pie_scene_edit`（`call_actor_function`）直达状态入口；② `pie_scene_edit` 传 `USTRUCT` / `FTransform` 参数必须用 UE `ImportText` 字符串（如 `"(Sight=Scope,Grip=Akimbo)"`），不可传 JSON 对象 |
+| Unreal Python 调 `unreal.get_editor_subsystem(unreal.SubobjectDataSubsystem)` 报 `TypeError: Cannot nativize ... (allowed Class type: 'EditorSubsystem')` | `SubobjectDataSubsystem` 继承自 `UEngineSubsystem` 而非 `UEditorSubsystem`，改用 `unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)` |
 
 ---
 
