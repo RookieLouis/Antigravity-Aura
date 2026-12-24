@@ -37,6 +37,7 @@
 2. **PIE 态与编辑态严格隔离，禁止 `set_editor_property` 与 `asyncio.sleep`，结束必须 `stop_pie`**
    - PIE 运行期间，禁止调用资产/关卡持久化写入工具，也**禁止对活体 PIE Actor/Component 调用 `set_editor_property(...)`**（会触发 `PostEditChangeProperty` → `RerunConstructionScripts()`，静默重置蓝图实例变量、`Transient` C++ 指针与 `AnimInstance`）；需要临时调 PIE 场景用 `pie_scene_edit`，驱动状态用 `simulate_key_press` / `inject_input_action` / `UFUNCTION`。
    - 验证 Tick 驱动的曲线、弹簧或短脉冲时，**不要在 `execute_python` 中用 `await asyncio.sleep()` 等帧**（不会推进 `UActorComponent::TickComponent()`，且跨轮次思考会吃掉短时间轴），改用单次 `ue_ed.run_verification_sequence` + `start_state_recording` / `wait_pie_seconds`。
+   - **FPS 仰俯角测试必传 `rotation_target="controller"`**：调用 `ue_ed.set_player_transform` 时，默认 `rotation_target="both"` 会同时将 `pitch` 写入 `Pawn.ActorRotation` 与 `ControlRotation`；对 `bUseControllerRotationPitch=false` 且带程序化脊椎俯仰（如 `ABP_ArmsProcedural`）的第一人称角色，会叠加胶囊体倾斜 + 脊椎俯仰（`2.0x` 双倍倾角）误导排错。水平传送请传 `pitch=0`，测试仰俯视角一律指定 `rotation_target="controller"`。
    - 无论验收通过还是中途报错，退出前务必确认 `is_pie_active` 为 `false`（必要时调用 `stop_pie`），否则后续蓝图/关卡编辑工具会被编辑器拒绝。
 
 3. **四类路径与参数形态严格区分，绝不混传**
@@ -60,9 +61,10 @@
    - 修改任何 `.uasset` / 源码 / 配置前，先备份受影响文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（绝不放进 `Content/`）。
    - 绝不试图绕过 `AURA_MCP_HIDDEN_TOOLS` 调用云端付费代理，也绝不绕过 Aura 宿主鉴权强连内部私有端点；Autopilot 运行期间禁止对同一工程执行任何写入。
 
-7. **修改 `MaterialParameterCollection`（MPC）严禁覆盖参数 `Id`（GUID）**
+7. **修改 `MaterialParameterCollection`（MPC）严禁覆盖参数 `Id`（GUID），且禁止在 UE 5.9 中在线触发材质 `IsMasked(): false → true` 转换**
    - `UMaterialExpressionCollectionParameter` 按 `ParameterId`（GUID）而非参数名绑定 MPC；若用 Python 重建 `scalar_parameters` / `vector_parameters` 数组，会生成新的随机 GUID，编辑器重启后引用该 MPC 的材质将全部失联（`ParameterName = None`）并触发 SM6 编译失败回退 `DefaultMaterial`。
    - 修改 MPC 默认值优先用 `EditorToolset.ObjectToolset.SetProperties` 定点写下标路径（如 `scalarParameters[i].defaultValue`），若整组写回务必原样携带既有 `id`；修改保存后对引用材质执行 `ReloadAsset` + `MaterialToolset.Recompile`，并用 `Engine.LogSubsystem` 检查 `LogMaterial` 确认零编译失败。
+   - **UE 5.9 `ue_ed.create_edit_material` 的 `TShadowDepthPSCombined` 崩溃红线（实测）**：在 UE 5.9 编辑器内，无论是将 `Opaque` 材质切为 `Masked` 后连入 `OpacityMask`、给未连 `OpacityMask` 的 `Masked` 材质初次连线，还是对已连 `OpacityMask` 的 `Opaque` 材质执行 `set_blend_mode="Masked"`，都会在 `AuraMaterialCommands` 内部触发 `MaterialShader.cpp`（`missing expected shader type TShadowDepthPSCombined`）断言崩溃。规避方案：需要新建带动态 `OpacityMask` 的材质时，用 `EditorAssetLibrary.duplicate_asset` 克隆一个已有 `IsMasked()==true` 的 Masked 母材质，保持 `OpacityMask` 不断开的前提下替换其余引脚/参数即可零崩溃。
 
 ---
 
@@ -97,6 +99,7 @@
    - 逐像素调参、组件坐标对齐与快速前后对比，优先由当前主模型驱动 `ue_ed` 本地 PIE 套件：`start_pie` → `run_verification_sequence`（含 `set_player_transform` / `inject_input_action` / `capture_pie_frame`）→ `stop_pie` → `measure_image` 裁切并量化高亮区域 RGB/像素范围与准星相对偏移；
    - 需多视角综合验收、长链路玩法联动或独立 `<Video>` 录像报告时，保存资产、保持 PIE 关闭且不提前截图，直接调用 `ue_ed.verification_agent` 由云端 Autopilot 验收并产出 `VERDICT`（额度受限时自动回退本地）。
 3. **修改与前后对比**：备份原 `.uasset` → 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
+   - **多武器/多子类共用资产须全系实拍**：凡修改跨多把武器或多种角色共用的挂点组件、配件逻辑、通用材质或 `Socket` 偏移，严禁只抽检单把枪/单个资产，必须结合 `capture_pie_frame` 逐一实拍全系子类（如全部枪械的 ADS/双持/偏移），避免漏检挂点朝向差异或 CDO 迁移归零等纯数值测试难以暴露的视觉问题。
 
 ### Playbook 3：新建完整玩法子系统（架构设计 + 资产命名 + 蓝图/Input/UMG-MVVM/网络同步）
 1. **先设计、定规范（自动协同 UE5 Skills）**：
@@ -170,6 +173,9 @@
 | PIE 中 `execute_python` 用 `await asyncio.sleep()` 后组件 Tick 曲线没动，或 `set_editor_property` 改完一帧后状态被清空 | ① `asyncio.sleep()` 不推进 `UActorComponent::TickComponent()`，改用 `ue_ed.run_verification_sequence` + `start_state_recording` / `wait_pie_seconds` 在引擎侧采样；② `set_editor_property` 在 PIE 会触发 `RerunConstructionScripts()` 重置实例状态与 `AnimInstance`，改用真实输入（`simulate_key_press` / `inject_input_action`）或 `UFUNCTION` |
 | `BlueprintToolset.RetargetNodeClass` 报 `Could not retarget K2Node_VariableGet: node type is unsupported` | `RetargetNodeClass` 不支持 `K2Node_VariableGet`；改用 `GetNodeInfos` 记录原引脚连线，再原地执行 `CreateNode("NewClass.<Prop>")` → `ConnectPins` → `DeleteNode` 替换 |
 | C++ 传 `uint8` 枚举值给蓝图 `UserDefinedEnum` 后命中错误分支（如 FOV/握把错位） | 蓝图 `UserDefinedEnum` 经增删条目后 `NewEnumeratorN` 内部编号与底层 `uint8` 索引可能倒挂；调 `EditorToolset.UserDefinedEnumToolset.GetEnumerators(enum=...)` 核对真实 `value → displayName` 映射表再修正 C++ 枚举值 |
+| `ue_ed.set_player_transform` 设置俯仰角后 FPS 瞄具/视角出现 `2.0x` 异常漂移 | 默认 `rotation_target="both"` 同时倾斜了胶囊体与控制器，与脊椎程序化俯仰叠加；测试 FPS 仰俯角一律传 `rotation_target="controller"`（水平传送保持 `pitch=0`） |
+| UE 5.9 调用 `ue_ed.create_edit_material` 切换 `Masked` / 首次连接 `OpacityMask` 导致编辑器断言崩溃（`TShadowDepthPSCombined`） | 禁止在线触发 `IsMasked(): false → true` 转换；改用 `EditorAssetLibrary.duplicate_asset` 克隆已有 `IsMasked()==true` 的 Masked 母材质，保持 `OpacityMask` 不断开的前提下替换其他节点/参数 |
+| Unreal Python 修改 `StaticMeshSocket`（位置/旋转）在编辑器重启后回退，或旋转轴错位 | ① 构造 `unreal.Rotator` 务必使用关键字参数 `unreal.Rotator(roll=..., pitch=..., yaw=...)`（其位置参数顺序与 C++ `FRotator(Pitch, Yaw, Roll)` 不同）；② 改 Socket 须依次执行 `mesh.modify()` + `sock.modify()` + `sock.set_editor_property(...)` + `save_loaded_asset(mesh, only_if_is_dirty=False)` |
 
 ---
 
@@ -200,4 +206,6 @@
    - **改进建议**：<具体改哪份文件怎么改，或工具端建议补什么能力>（如需直接落地请告诉我）
 ```
 
-> **持续迭代闭环执行边界**：`实践观察 → 实证上报 → 经用户确认后先备份原文件再精准落地并做静态校验 → 提醒是否同步本机源码仓库（公开仓库注意脱敏）→ 下次实战复验是否生效`。**绝不未经用户确认擅自改写插件、Skill 或工具源码**；若需面向 Aura 开发者提交英文 Issue 报告，按 `aura-app-workflow` 约定归档。
+> **持续迭代闭环执行边界**：
+> - **已实测确认的新坑点、参数/Schema 偏差与文档缺口**：默认**无需先确认**，直接执行「备份原文件 → 精准落地并做静态校验 → 同步并推送本机 Git 仓库（公开仓库注意脱敏）→ 回复末尾汇报落地与 Commit → 下次实战复验」；
+> - **规则大改、结构性重构或修改插件脚本/MCP 工具源码**：先按模板上报待用户确认，未经同意不擅自改动；若需面向 Aura 开发者提交英文 Issue 报告，按 `aura-app-workflow` 约定归档。
