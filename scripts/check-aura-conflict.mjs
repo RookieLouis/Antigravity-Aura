@@ -97,7 +97,7 @@ function queryProcessesWindows(timeoutMs) {
     "} | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine",
     "$guiPids = @(Get-Process -Name Aura -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Trim().Length -gt 0 } | ForEach-Object { @{ ProcessId = $_.Id; MainWindowTitle = $_.MainWindowTitle } })",
     "@{ processes = @($procs); guiWindows = $guiPids } | ConvertTo-Json -Depth 4 -Compress",
-  ].join("; ");
+  ].join("\n");
 
   return new Promise((resolve, reject) => {
     const psExe = path.join(
@@ -264,14 +264,23 @@ export function classifyAuraProcesses(processes, guiWindows = [], recentHarness 
     }
   }
 
-  const hasCompetingProcess = competingAgents.length > 0 || competingChildren.length > 0;
+  const hasActiveAgentWorkers = competingChildren.length > 0;
   const hasVisibleDesktopGui = guiWindows.length > 0;
   const hasRecentHarnessWrites = recentHarness.length > 0;
-  const hasConflict = hasCompetingProcess || (hasVisibleDesktopGui && hasRecentHarnessWrites);
+  // Note: passive `Aura.exe --no-window` (`next/server.js`) may pre-spawn an idle `codex.exe app-server`
+  // with 0 MCP worker children, 0 GUI windows, and 0 recent harness activity. Only treat it as an active
+  // conflict when it actually spawns MCP/harness workers (`mcp_front.py` / `unreal_editor.py`) or shows
+  // active harness writes / visible Desktop GUI activity.
+  const hasConflict =
+    hasActiveAgentWorkers ||
+    (hasVisibleDesktopGui && hasRecentHarnessWrites) ||
+    (competingAgents.length > 0 && hasRecentHarnessWrites);
+  const idleCodexStandby = competingAgents.length > 0 && !hasConflict;
 
   return {
     checkedAt: new Date().toISOString(),
     hasConflict,
+    idleCodexStandby,
     competingAgents,
     competingChildren,
     desktopGuiWindows: guiWindows,
@@ -307,6 +316,15 @@ export async function detectAuraConflictCached(options = {}) {
 
 export async function stopCompetingAuraAgents(options = {}) {
   const report = await detectAuraConflict(options);
+  if (!report.hasConflict) {
+    return {
+      stoppedPids: [],
+      failed: [],
+      preservedPassiveAuraServer: report.passiveAuraServerRunning,
+      preservedUnrealEditors: report.unrealEditorCount,
+      note: "No active competing Aura Desktop agent detected (idle standby preserved).",
+    };
+  }
   const pids = new Set([
     ...report.competingAgents.map((a) => a.pid),
     ...report.competingChildren.map((c) => c.pid),
