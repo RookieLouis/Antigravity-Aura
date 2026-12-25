@@ -20,10 +20,37 @@ import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { detectAuraConflictCached, formatConflictMessage } from "./check-aura-conflict.mjs";
 
 const READABLE_OVERRIDES = {
   get_screenshot_of_objects_for_verification: "get_objects_verification_screenshot",
 };
+
+// Pure read-only ue_ed tools that are safe even while inspecting a conflict.
+const READ_ONLY_GUARD_EXEMPT_TOOLS = new Set([
+  "is_pie_active",
+  "get_actor_by_name_in_pie",
+  "get_actor_property_in_pie",
+  "get_player_transform",
+  "get_widget_property_in_pie",
+  "get_blueprint_properties",
+  "get_blueprint_component_properties",
+  "get_data_asset_types",
+  "get_data_asset_type_info",
+  "get_input_mapping_context_keys",
+  "ui_snapshot",
+  "survey_pie_scene",
+  "search_fab",
+  "measure_image",
+  "attach_pie_frames",
+]);
+
+function isMutatingOrPieTool(toolName) {
+  if (!toolName || typeof toolName !== "string") return false;
+  if (READ_ONLY_GUARD_EXEMPT_TOOLS.has(toolName)) return false;
+  if (toolName.startsWith("fetch_") || toolName.startsWith("py_info_")) return false;
+  return true;
+}
 
 function resolveRef(ref, rootDefs, seen) {
   if (typeof ref !== "string") return null;
@@ -168,6 +195,7 @@ function parseCliArgs(argv) {
 
   let maxNameLen = Number.parseInt(process.env.MCP_PROXY_MAX_NAME_LEN ?? "36", 10);
   if (!Number.isFinite(maxNameLen) || maxNameLen < 0) maxNameLen = 36;
+  let guardAuraConflict = null;
 
   for (let i = 0; i < flagArgs.length; i += 1) {
     const flag = flagArgs[i];
@@ -178,13 +206,22 @@ function parseCliArgs(argv) {
     } else if (flag.startsWith("--max-name-len=")) {
       const parsed = Number.parseInt(flag.slice("--max-name-len=".length), 10);
       if (Number.isFinite(parsed) && parsed >= 0) maxNameLen = parsed;
+    } else if (flag === "--guard-aura-conflict") {
+      guardAuraConflict = true;
+    } else if (flag === "--no-guard-aura-conflict") {
+      guardAuraConflict = false;
     }
   }
 
   if (cmdArgs.length === 0) {
-    throw new Error("Usage: node mcp-schema-proxy.mjs [--max-name-len N] -- <command> [args...]");
+    throw new Error("Usage: node mcp-schema-proxy.mjs [--max-name-len N] [--guard-aura-conflict] -- <command> [args...]");
   }
-  return { maxNameLen, command: cmdArgs[0], args: cmdArgs.slice(1) };
+  const command = cmdArgs[0];
+  const args = cmdArgs.slice(1);
+  // Default-enable conflict guard for unreal_editor.py (mutating/PIE server) unless disabled.
+  const isEditorServer = args.some((a) => /unreal_editor\.py$/i.test(String(a)));
+  const enableGuard = guardAuraConflict !== null ? guardAuraConflict : isEditorServer;
+  return { maxNameLen, enableGuard, command, args };
 }
 
 function killChildTree(child) {
@@ -212,7 +249,7 @@ function createLineParser(onLine) {
 }
 
 function runProxy() {
-  const { maxNameLen, command, args } = parseCliArgs(process.argv.slice(2));
+  const { maxNameLen, enableGuard, command, args } = parseCliArgs(process.argv.slice(2));
   const child = spawn(command, args, {
     stdio: ["pipe", "pipe", "inherit"],
     env: process.env,
@@ -221,6 +258,7 @@ function runProxy() {
 
   const listRequestIds = new Set();
   const aliasToOriginal = new Map();
+  let inboundChain = Promise.resolve();
 
   const sendToChild = (objOrRaw) => {
     if (child.stdin.destroyed || child.exitCode !== null) return;
@@ -234,28 +272,64 @@ function runProxy() {
     process.stdout.write(`${text}\n`);
   };
 
-  process.stdin.on(
-    "data",
-    createLineParser((line) => {
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        sendToChild(line);
-        return;
-      }
+  const handleInboundLine = async (line) => {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      sendToChild(line);
+      return;
+    }
 
-      if (msg && typeof msg === "object") {
-        if (msg.method === "tools/list" && msg.id !== undefined && msg.id !== null) {
-          listRequestIds.add(String(msg.id));
-        } else if (msg.method === "tools/call" && msg.params && typeof msg.params.name === "string") {
-          const mapped = aliasToOriginal.get(msg.params.name);
-          if (mapped) {
-            msg = { ...msg, params: { ...msg.params, name: mapped } };
+    if (msg && typeof msg === "object") {
+      if (msg.method === "tools/list" && msg.id !== undefined && msg.id !== null) {
+        listRequestIds.add(String(msg.id));
+      } else if (msg.method === "tools/call" && msg.params && typeof msg.params.name === "string") {
+        const mapped = aliasToOriginal.get(msg.params.name);
+        const effectiveTool = mapped || msg.params.name;
+        if (mapped) {
+          msg = { ...msg, params: { ...msg.params, name: mapped } };
+        }
+
+        if (
+          enableGuard &&
+          process.env.AURA_ALLOW_CONCURRENT !== "1" &&
+          isMutatingOrPieTool(effectiveTool) &&
+          msg.id !== undefined &&
+          msg.id !== null
+        ) {
+          try {
+            const report = await detectAuraConflictCached({ ttlMs: 3000, timeoutMs: 1800 });
+            if (report && report.hasConflict) {
+              sendToParent({
+                jsonrpc: "2.0",
+                id: msg.id,
+                result: {
+                  isError: true,
+                  content: [
+                    {
+                      type: "text",
+                      text: formatConflictMessage(report),
+                    },
+                  ],
+                },
+              });
+              return;
+            }
+          } catch (err) {
+            // Fail open so transient OS inspection glitches never break the MCP channel.
+            process.stderr.write(`[mcp-schema-proxy] conflict guard check skipped: ${err?.message || err}\n`);
           }
         }
       }
-      sendToChild(msg);
+    }
+    sendToChild(msg);
+  };
+
+  process.stdin.on(
+    "data",
+    createLineParser((line) => {
+      inboundChain = inboundChain.then(() => handleInboundLine(line));
     })
   );
 

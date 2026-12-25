@@ -65,8 +65,9 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 ---
 
-## 2. 工程定位、路径核实与修改前备份
+## 2. 工程定位、并发冲突预检、路径核实与修改前备份
 
+- **并发冲突预检（防 Aura 桌面端撞车）**：在执行任何 UE 写入、编译或 PIE 操作前，先执行 `node <antigravity-aura>/scripts/check-aura-conflict.mjs` 确认没有活跃的 Aura 桌面端竞争代理（`AuraClient/.../codex.exe` / `harness/autopilot/mcp_front.py`）；`mcp-schema-proxy.mjs` 也会在 `ue_ed` 写/PIE 调用前自动做 3 秒缓存拦截。若用户授权停止竞争任务，运行 `node <antigravity-aura>/scripts/check-aura-conflict.mjs --stop-agent-only` **仅清理竞争代理进程**，保留 `UnrealEditor.exe` 与被动守护进程不断连。
 - 动手前先只读确认当前连接的实际 UE 工程（`ue_ins.get_editor_status` / `AssetToolset.GetAssetContentRoots`），不混淆不同工程的资产。
 - 严格区分四类路径形态（规范软对象路径 `/Game/.../BP.BP`、`{"refPath": ...}` 包装对象、不带后缀的包路径、关卡蓝图 `:PersistentLevel.` 路径，详见 [协同最佳实践指南](./references/mcp-best-practices.md) 第 2 节第 3 条）；未实测读取的属性/连线一律标为未核实。
 - **修改前必须备份**：改动 `.uasset`、C++ 源码或配置前，备份受影响原文件至：
