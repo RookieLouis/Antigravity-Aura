@@ -79,7 +79,7 @@
 
 ---
 
-## 4. 六套端到端“黄金组合拳”Playbook
+## 4. 七套端到端“黄金组合拳”Playbook
 
 ### Playbook 1：角色输入 / 移动失灵（如 WASD 无响应）
 1. **先查日志排除宿主层拦截（高发坑点）**：先查 `Saved/Logs/<Project>.log` 或 `Engine.LogSubsystem` 中的 `LogAura.*Autopilot`、`LogAuraGamerMedia` 与 `LogWindowsTextInputMethodSystem`：
@@ -149,6 +149,28 @@
    - 对高频重复流程，经用户同意将脚本沉淀到项目受控脚本目录（如 `Tools/UnrealAutomation/`，绝不放进 `Content/`），便于手动一键复用或结合 `/Skills/Engine/unreal-headless-run` 接入 CI/CD；
    - 如任务需要引入外部素材，优先走 UE 5.9 `FabToolset.FabToolset`（`SearchFabMyLibrary` / `SearchFabListings` → `GetFabListingDetails` → 用户确认后 `InstallFabListing`），报告必原样保留 `fabUrl`。
 
+### Playbook 7：进阶 Audio Design 最佳实践与实机录波 / DSP 频谱 / 听感闭环验收
+1. **总线拓扑、路由与增益分层审计（先治本，绝不靠 Limiter 硬压削波）**：
+   - **Submix 动态分层**：`SFXSubmix` 仅挂总线压缩器（如 `DYN_SFX_MasterPunch`：`Compressor`, `Threshold=-11 dB`, `Ratio=3.0`, `Attack=6 ms`, `Release=80 ms`, `LookAhead=3 ms`），`MainSubmix` 仅挂砖墙限幅器（如 `LIM_MasterBrickwall`：`Limiter`, `Peak`, `Threshold=-2.5 dB`, `Ratio=40.0`, `Attack=0.2 ms`, `LookAhead=5 ms`, `Output=-1.6 dB`），严禁两级硬压缩串联压扁瞬态。
+   - **防范引擎后置 Reverb 绕过限幅器削波**：`SoundClass.default2d_reverb_send_amount` 会把 2D 湿声送入引擎默认 `MasterReverbSubmix`，在 `MainSubmix` 限幅**之后**才汇总到 `Engine MasterSubmix`；须将 2D 混响发送收敛在 `0.20–0.28` 并为 `LIM_MasterBrickwall` 预留 `-1.5 ~ -1.8 dB` 输出余量，避免室内重混响叠加干声产生 `0.00 dBFS` 削波。
+   - **全量扫清 `SoundClass = None` 与 AnimNotify 机械音绕过**：递归扫描工程全部音频目录（含第三方/Lyra 依赖目录）将未归类 `SoundWave` 统一指派到 `SC_Character / SC_UI / SC_Ambient`；重点核查武器拉栓/泵动/换弹 `AnimNotify_PlaySound` 与 Equip/ADS Foley，消除双层重复播放，并将所有机械 Foley 压低到主枪声之下 `10–14 dB`。
+   - **MetaSound 增益与参数守则**：`MetaSoundSource` 的 `Wave Player` 直接读原始 PCM 并**忽略 `USoundWave::Volume`**，武器响度层级须在 MetaSound 内部 Mixer 或调用侧 `FireVolumeMultiplier` 上精确标定；避免直接复用缺少运行时输入参数（如 `Speed`/`IsPlayer`）的模板 MetaSound（如 Lyra 脚步），应补齐参数或改用独立干净的 `SoundCue`。
+2. **真实可听的 DSP 效果与空间声学设计**：
+   - **爆炸震荡 / 水下闷削优先走 Submix 硬件级低通**：UE 5.9 `USoundMix` 的 `AudioEQEffect` 既难在 Python 编辑又易对 MetaSound 闷削不足；改用 `SoundSubmixEffectFactory`（`sound_effect_submix_preset_class = SubmixEffectFilterPreset`）新建 24 dB/oct `LADDER` `LOW_PASS`（如 `460 Hz, Q=1.4`），运行时通过 `UAudioMixerBlueprintLibrary::SetSubmixEffectChainOverride` / `ClearSubmixEffectChainOverride` 挂入 `SFXSubmix`，实现平滑过渡且频谱质心跌破 `200 Hz` 的真实听感。
+   - **`AudioVolume` 室内外环境衰减必开 3D 空间化**：`AmbientSound` 的 `UAudioComponent` 必须开启 `allow_spatialization = True` 才会被 `AudioVolume` 应用 `ExteriorVolume` 与 `ExteriorLPF`（纯 2D 声源会被忽略）；同时配大范围 `non_spatialized_radius_start/end`（如 `4500/7000 uu`）与高 `falloff_distance`，兼顾室外宽立体声与进屋瞬间 `-10 ~ -15 dB` 衰减 + `< 300 Hz` 闷削。
+   - **动态室内外枪声尾音**：开火时多向短射线计算 `OutdoorFactor`，室内切换紧致墙面早期反射尾音并略升音高、室外切换开阔远距尾音并略降音高，叠加 `UE_LOGFMT` 输出便于自动化回归验证。
+3. **PIE 48 kHz 主总线实机录波 → DSP 量化体检 → `read_file` 多模态直听闭环**：
+   - **录波防失焦静音**：在测试/角色 `UFUNCTION` 封装 `UAudioMixerBlueprintLibrary::StartRecordingOutput(..., nullptr)` / `StopRecordingOutput(..., WavFile, FileName, SubDir, nullptr)`，录前自动保存并置 `au.DisableAppVolume = 1`，录后及 `EndPlay` 自动还原，杜绝自动化非激活 PIE 窗口录出纯静音。
+   - **实机测试编排要点**：① 室内屋顶下传送传 `snap_to_ground=false` + 显式室内高度，防射线吸附至屋顶上方；② 多材质脚步用 `inject_input_action(IA_Move, hold_seconds=...)` + `wait_pie_seconds(...)` 真实位移；③ 全自动枪械点射录波把 `StartFire` + `StopFire` 合并到同一次 `pie_scene_edit` 批处理，避免非激活 PIE 低帧率（~3 FPS / 333 ms 单帧）导致自动开火计时器在 1 ms 内同相堆叠多发假性削波。
+   - **AAA FPS 量化验收基准（`numpy` DSP 体检）**：
+     - **削波与余量**：全场景严格 **`0 clips`**（`|sample| < 0.999`），主总线峰值 **`-1.0 ~ -2.0 dBFS`**；
+     - **环境与空间反差**：室外开阔底噪 **`-42 ~ -37 dBFS`**，进入室内/掩体 **`-10 ~ -15 dB`** 衰减且 Spectral Centroid 降至 **`< 300 Hz`**；
+     - **多材质脚步**：Peak **`-20 ~ -13 dBFS`**（高于环境 `18–25 dB` SNR），Concrete / Metal / Wood 材质瞬态与频段分明；
+     - **武器与 Foley 层级**：轻手枪 `<` 重手枪 `<` 突击步枪 `<` 霰弹枪 `≤` 狙击枪（单发 Peak `-6 ~ -1.5 dBFS`，Body RMS 逐级递进）；Equip / ADS / 拉栓 / 泵动 Foley 统一位于 **`-17 ~ -12 dBFS`**（低于主枪声 `10–14 dB`）；
+     - **表面命中与 Hitmarker**：Concrete（低中频 `350–600 Hz`）、Metal（高频跳弹 `> 2500 Hz`、`Pres > 40%`）、Wood（空腔 `600–900 Hz`）、Body + Hitmarker（脆亮 `1500–2500 Hz`）均 `0 clips`；
+     - **爆炸震荡 LPF**：峰值期 Spectral Centroid **`< 200 Hz`**、`Pres < 1%`、`Air ≈ 0%`，淡出后平滑恢复基线带宽。
+   - **直听复核与闭环迭代**：跑完 DSP 脚本后，**必须用 `read_file` 逐条直听每份 WAV**，捕捉瞬态刺耳、混响拖尾浑浊、双层叠音或空间割裂等听感问题；只要量化或听感任一项未达 AAA 基准，即刻执行「备份 → 调优 → 复录 → 再量化再直听」，绝不半途而废。
+
 ---
 
 ## 5. 常见故障自愈速查表
@@ -181,7 +203,11 @@
 | UE 5.9 Python 调 `EditorAssetLibrary.delete_asset()` 返回 `True` 并打印 `Force Deleting 1 Package(s)`，但 `.uasset` 仍在磁盘与 AssetRegistry 中未删除（伴随 `LogObjectTools: Detected inconsistencies between reference gathering algorithms`） | UE 5.9 下 `EditorAssetLibrary.delete_asset()` 对部分 Struct/Enum/Blueprint 资产存在假阳性不删盘且不刷新级联引用；改用 UE 5.9 原生 `EditorToolset.AssetToolset.GetReferencers` + `EditorToolset.AssetToolset.Delete`（可在 `execute_python` 内按依赖顺序串行 `await call_tool(...)` 批删），删后核实 `does_asset_exist == False` 且磁盘文件已清理 |
 | PIE 中途莫名退出、`launch_unreal_project` 报 `already_running` 或资产被并发覆盖（同时开了 Aura 桌面端） | 运行 `node <antigravity-aura>/scripts/check-aura-conflict.mjs` 检查是否存在活跃 Aura 桌面端竞争代理（`AuraClient/.../codex.exe`、`harness/autopilot/mcp_front.py`）；`mcp-schema-proxy.mjs` 已内置 3 秒缓存写/PIE 自动拦截。获用户授权后用 `--stop-agent-only` 仅终止竞争代理，保留 `UnrealEditor.exe` 与被动守护进程不断 MCP |
 | UE 5.9 Python 构图 `MetaSoundSource` 报 `Cannot nativize 'tuple' as 'MetasoundFrontendLiteral'`，或 `build_to_asset` 触发 `Assertion failed: !IsRooted()` 崩溃，或 `find_graph_input_node('On Play')` 失败 | ① `create_float_meta_sound_literal(v)` 返回 `(MetasoundFrontendLiteral, Name)` 二元组需取 `[0]`，而 `create_object_meta_sound_literal` / `create_object_array_meta_sound_literal` 返回裸对象不可解包；② 避免 `create_source_builder` + `build_to_asset`（新启动编辑器易触发 `!IsRooted()` 崩溃），改用 `AssetTools.create_asset(..., MetaSoundSourceFactory())` + `MetaSoundEditorSubsystem.find_or_begin_building(asset)` + `set_format(STEREO)` 原地构图；③ 规范图端点名为 `'UE.Source.OnPlay'`、`'UE.Source.OneShot.OnFinished'`、`'UE.OutputFormat.Stereo.Audio:0'`、`'UE.OutputFormat.Stereo.Audio:1'` |
-| UE 5.9 Python 创建 `SoundCue`（含 `SoundNodeRandom` + `randomize_without_replacement=True`）后同会话进 PIE 崩溃（`Array index out of bounds: 0 into an array of size 0`），或 `SoundNodeWavePlayer` / `SoundMix.eq_settings` 报属性缺失 | ① `SoundNodeWavePlayer` 在 UE 5.9 需写 `sound_wave_asset_ptr`（`sound_wave` 已弃用），`SoundNodeRandom` 须同步写 `weights = [1.0]*N`；其 `HasBeenUsed` 为 `transient` 数组且仅在 `PostLoad()` 扩容，新建后须重载/重启编辑器或关闭 `randomize_without_replacement` 再进 PIE；② `AudioEQEffect` 字段未暴露给 Python，须通过 `eq.import_text("(FrequencyCenter0=...,Gain0=...,...)")` 赋值 |
+| UE 5.9 Python 创建 `SoundCue`（含 `SoundNodeRandom`）后同会话进 PIE 崩溃（`Array index out of bounds: 0 into an array of size 0`），或 `SoundNodeWavePlayer` / `SoundMix.eq_settings` 报属性缺失 | ① `SoundNodeWavePlayer` 在 UE 5.9 需写 `sound_wave_asset_ptr`（`sound_wave` 已弃用），`SoundNodeRandom` 须同步写 `weights = [1.0]*N`；**实测即使关闭 `randomize_without_replacement=False`，Python 新建含 `SoundNodeRandom` 的 `SoundCue` 在未走磁盘 `PostLoad()` 的同会话中进 PIE 仍会越界崩溃**，新建落盘后必须重载/重启编辑器完成 `PostLoad()` 再进 PIE；② `AudioEQEffect` 字段未暴露给 Python，且对 MetaSound 闷削不可靠，动态低通请改用 `SubmixEffectFilterPreset` + `SetSubmixEffectChainOverride` |
+| 自动化 PIE 调用 `StartRecordingOutput` 录出纯 `-120 dBFS` 静音（日志报 `LogAudioMixer: The recorded output is silent ... au.DisableAppVolume`） | UE 编辑器窗口非激活时实时音频设备会因失焦乘子将主输出静音；在录波封装 `UFUNCTION` 中录前保存并置 `au.DisableAppVolume = 1`，录后及 `EndPlay` 自动还原原值 |
+| `AudioVolume` 配置了 `ExteriorVolume` / `ExteriorLPF` 却对 `AmbientSound` 完全无效 | ① 核查 `AmbientSound` 的 `UAudioComponent.allow_spatialization` 必须为 `True`（2D 声源绕过 `AmbientZone`）且 `SC_Ambient.apply_ambient_volumes=True`；② 室内屋顶下做 PIE 验证时 `set_player_transform` 须传 `snap_to_ground=false` + 显式室内 Z，避免射线吸附到屋顶上方 |
+| `MainSubmix` 已挂 `LIM_MasterBrickwall` 限幅器，主输出 WAV 仍出现 `0.00 dBFS` 削波；或改 `USoundWave::Volume` 后 MetaSound 枪声响度无变化 | ① `SoundClass.default2d_reverb_send_amount`（注意 Python 拼写无下划线）将湿声送往引擎默认 `MasterReverbSubmix`，在 `MainSubmix` 限幅后叠加至根总线；需收敛 2D Reverb Send（`0.20–0.28`）并给 Limiter 留 `-1.5 ~ -1.8 dB` 输出余量；② MetaSound `Wave Player` 忽略 `USoundWave::Volume`，须调 MetaSound 内部增益或调用侧 `VolumeMultiplier`；③ 自动化失焦低帧率 PIE 测连发枪械时，把 `StartFire`+`StopFire` 合并到同一次 `pie_scene_edit` 防止单帧叠发 |
+| `unreal_mcp` 调 `MetaSoundToolset.MetaSoundAuthoringToolset.*` 报 `Tool not found`，或 `ue_ins.get_unreal_output_logs` 传 `A\|B` 返回 0 条 | ① `MetaSoundAuthoringToolset` 存在与 `LiveCodingToolset` 相同的 UE 5.9 路由缺口，改用 `ue_ed.execute_unreal_python`（`MetaSoundEditorSubsystem`，注意其创建临时 Builder 不可在只读工具里运行）；② `get_unreal_output_logs` 的 `substring_filter` 是纯字面子串而非正则，多关键字须拆开单查 |
 | UE 5.9 C++ `UDataAsset` 及其配置 `USTRUCT` 字段在 Details 面板灰显，或 Python 报 `cannot be edited on instances` | `UDataAsset` 资产本身是实例而非蓝图 CDO；将字段标为 `EditDefaultsOnly` 会禁止实例编辑，必须使用 `UPROPERTY(EditAnywhere, BlueprintReadOnly)` |
 | UE 5.9 Python `spawn_actor_from_class(AudioVolume)` 生成空体积（`extent=0`），或世界空间 `OpacityMask`（如瞄具 `M_Scope`）在移动/举枪时边缘切边、角色稳像出现 1 帧相位滞后 | ① `AudioVolume` 须通过 `EditorActorSubsystem.rebuild_brush(av, existingCubeBuilder, BrushBSPRebuild.IMMEDIATE)` 拷贝生成有效 BSP 盒子再缩放；② 并行骨骼动画在 `FinalizeBoneTransform()` 落盘后才更新本帧骨骼，`AScopeAttachment` 与镜头稳像须挂在 `RegisterOnBoneTransformsFinalizedDelegate` + `TG_PostUpdateWork` 同步刷新，不可放在 `TG_PrePhysics` |
 

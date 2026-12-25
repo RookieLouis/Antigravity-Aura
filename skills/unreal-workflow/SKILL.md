@@ -10,7 +10,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 按需查阅的三份单一事实来源参考手册（平时零上下文占用，进入专项任务或查细节/坑点时按需读取）：
 - UE 5.9 原生 `unreal_mcp` / `insights_mcp` 工具集与引擎内置 80+ 官方 Skill 路径：[UE 5.9 MCP 工具集速查手册](./references/ue5.9-mcp-toolsets.md)
 - Aura 本地 `ue_ins`（53/53）与 `ue_ed`（107/107：106 本地零额度 + 1 按需云端 `verification_agent`）速查：[Aura 本地 MCP 工具速查手册](./references/aura-mcp-tools.md)
-- 重叠能力选型矩阵、跨通道 7 条铁律、高危坑点自愈表与 6 套端到端 Playbook：[Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md)
+- 重叠能力选型矩阵、跨通道 7 条铁律、高危坑点自愈表与 7 套端到端 Playbook：[Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md)
 
 ---
 
@@ -49,7 +49,8 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 - **专项结构视图**：UMG（`WidgetStaticAnalysisToolset`）、材质（`MaterialToolset`）、数据表/资产/结构/枚举（`DataAssetToolset` / `DataTableToolset` / `UserDefinedStructToolset` / `UserDefinedEnumToolset`）。跨 C++/BP 桥接 `UserDefinedEnum` 前必先调 `GetEnumerators` 核实字节索引。
 
 ### 范式 C：扩展领域工具集 + 先加载 UE 5.9 官方 Skills
-- 进入 MetaSounds、Niagara、PCG、Sequencer/ControlRig、UMG/MVVM、TextureGraph、Mutable、Dataflow、C++ 编译排错、日志分析或包体裁剪任务前，先调 `ToolsetRegistry.AgentSkillToolset.GetSkills` 加载对应 UE 5.9 官方指南（路径清单见 [UE 5.9 工具集速查](./references/ue5.9-mcp-toolsets.md) 第 4 节）。
+- 进入 MetaSounds、Niagara、PCG、Sequencer/ControlRig、UMG/MVVM、TextureGraph、Mutable、Dataflow、C++ 编译排错、日志分析或包体裁剪任务前，先调 `ToolsetRegistry.AgentSkillToolset.GetSkills` 加载对应 UE 5.9 官方指南（路径清单见 [UE 5.9 工具集速查](./references/ue5.9-mcp-toolsets.md) 第 4 节）。注：当前 UE 5.9 `MetaSoundToolset.MetaSoundAuthoringToolset.*` 在 `call_tool` 侧存在 `Tool not found` 路由缺口，构图与修改回退至 `ue_ed.execute_unreal_python` + `MetaSoundEditorSubsystem`。
+- **Audio Design 专项闭环**：凡涉及音频系统与混音调优，须按 [协同最佳实践指南](./references/mcp-best-practices.md) Playbook 7 执行「Submix/SoundClass 全量审计 → PIE 48 kHz 主总线录波（自动保活 `au.DisableAppVolume 1`）→ DSP 频谱量化 + `read_file` 逐条直听 → 迭代复录至 0 削波与 AAA 声学层级」。
 - Fab 资源检索与安装优先走 `FabToolset.FabToolset`（报告必原样附带 `fabUrl`，仅在用户明确要求时安装）；其余专业领域直连对应原生 Toolsets（清单见速查手册第 3 节）。
 
 ### 范式 D：Python 自动化底座（确定性批处理与脚本沉淀）
@@ -92,6 +93,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
   1. **本地 PIE 代理（当前主模型驱动 `ue_ed` 本地 PIE 套件，0 额度）**：适合定点回归、数值/输入位移验证、逐像素调参、多轮启停 PIE。标准流：`start_pie` → `run_verification_sequence`（合并输入/等待/采样/抓帧）→ 按需 `measure_image` / `start_state_recording` / `record_burst` / `attach_pie_frames` / `ui_snapshot` → **`stop_pie`**（必确认 `is_pie_active: false`）。PIE 内按钮点击/下拉框选值优先配合 UE 5.9 `WidgetFinder` + `WidgetExecutor`（避免浮动 PIE 窗口未置前丢释放事件）。
   2. **云端 Autopilot（`ue_ed.verification_agent`，消耗 Aura 额度）**：适合长链路自主探索 Playtest、多阶段玩法综合验收或需要独立 `<Video>` 录像报告。严格遵守调用前规则（不提前截 PIE/编辑器图防 4 MB 超限、不手动切关卡改传 `relevant_data.level_name`、仅传已确认事实、运行至 `LogAuraGamerMedia: Recording stopped` 前禁止并发写工程或手工键鼠测试）；遇额度/限额/桥接异常立即自动回退本地 PIE 代理。
   3. **补充回退**：仅在需要 `RewindDebuggerToolset` / `UMGDebuggerSubsystem` / `CommonUIToolset` 或 `ue_ed` 不可用时使用 UE 5.9 原生 PIE 工具。
+  4. **音频实机录波与听感闭环**：音频改动不满足于日志打印或截图，必须通过主总线 WAV 录波（自动开启 `au.DisableAppVolume 1`）+ `numpy` 频谱体检 + `read_file` 直接听音迭代验收（详见 Playbook 7）。
 - **如实分层交付**：默认中文先给结论，再列资产路径、回读值、编译状态、PIE 实测结果与备份路径；严格区分 **工具返回成功 / 回读一致 / 编译通过 / PIE 实测通过**，未实测项明确标注。
 
 ---
