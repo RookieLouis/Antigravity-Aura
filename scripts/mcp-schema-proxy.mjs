@@ -18,9 +18,70 @@
 
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { detectAuraConflictCached, formatConflictMessage } from "./check-aura-conflict.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const DEFAULT_CONFLICT_MODULE_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "check-aura-conflict.mjs"
+);
+
+/**
+ * Hot-reloading loader for `check-aura-conflict.mjs`.
+ * Checks disk `mtimeMs` (sub-millisecond) and re-imports with a cache-busting query string
+ * whenever the conflict script changes on disk, so long-lived MCP proxy processes pick up
+ * conflict-guard fixes immediately without restarting the MCP session.
+ */
+export function createConflictGuardLoader(modulePath = DEFAULT_CONFLICT_MODULE_PATH) {
+  let loadedMtimeMs = null;
+  let loadedModule = null;
+
+  return async function loadConflictGuardModule() {
+    let st;
+    try {
+      st = fs.statSync(modulePath);
+    } catch (err) {
+      if (loadedModule) {
+        process.stderr.write(
+          `[mcp-schema-proxy] conflict guard stat failed, keeping last good module: ${err?.message || err}\n`
+        );
+        return loadedModule;
+      }
+      throw err;
+    }
+
+    if (loadedModule && st.mtimeMs === loadedMtimeMs) {
+      return loadedModule;
+    }
+
+    const importUrl = new URL(pathToFileURL(modulePath).href);
+    importUrl.searchParams.set("mtime", String(st.mtimeMs));
+
+    try {
+      const mod = await import(importUrl.href);
+      if (
+        typeof mod?.detectAuraConflictCached !== "function" ||
+        typeof mod?.formatConflictMessage !== "function"
+      ) {
+        throw new Error("conflict guard module missing required exports");
+      }
+      loadedModule = mod;
+      loadedMtimeMs = st.mtimeMs;
+      return loadedModule;
+    } catch (err) {
+      if (loadedModule) {
+        process.stderr.write(
+          `[mcp-schema-proxy] conflict guard hot-reload failed, keeping last good module: ${err?.message || err}\n`
+        );
+        return loadedModule;
+      }
+      throw err;
+    }
+  };
+}
+
+const loadDefaultConflictGuard = createConflictGuardLoader();
 
 const READABLE_OVERRIDES = {
   get_screenshot_of_objects_for_verification: "get_objects_verification_screenshot",
@@ -299,6 +360,7 @@ function runProxy() {
           msg.id !== null
         ) {
           try {
+            const { detectAuraConflictCached, formatConflictMessage } = await loadDefaultConflictGuard();
             const report = await detectAuraConflictCached({ ttlMs: 3000, timeoutMs: 1800 });
             if (report && report.hasConflict) {
               sendToParent({
