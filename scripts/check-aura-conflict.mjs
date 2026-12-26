@@ -188,13 +188,18 @@ export function classifyAuraProcesses(processes, guiWindows = [], recentHarness 
   const proxyPids = new Set();
   const auraServerPids = new Set();
   const competingAgentPids = new Set();
+  const standbyAgentPids = new Set();
   const competingAgents = [];
+  const standbyAgents = [];
   const competingChildren = [];
+  const standbyChildren = [];
   const unrealEditors = [];
+
+  const hasVisibleDesktopGui = guiWindows.length > 0;
+  const hasRecentHarnessWrites = recentHarness.length > 0;
 
   for (const p of processes) {
     const name = String(p.Name || "");
-    const exe = String(p.ExecutablePath || "");
     const cmd = String(p.CommandLine || "");
 
     if (/mcp-schema-proxy\.mjs/i.test(cmd)) {
@@ -206,9 +211,34 @@ export function classifyAuraProcesses(processes, guiWindows = [], recentHarness 
     if (/^UnrealEditor(\.exe)?$/i.test(name)) {
       unrealEditors.push({ pid: p.ProcessId, cmd });
     }
+  }
+
+  for (const p of processes) {
+    const name = String(p.Name || "");
+    const exe = String(p.ExecutablePath || "");
+    const cmd = String(p.CommandLine || "");
+
     const isAuraCodex =
       /^codex(\.exe)?$/i.test(name) && (/AuraClient/i.test(exe) || /AuraClient/i.test(cmd));
-    if (isAuraCodex) {
+    if (!isAuraCodex) continue;
+
+    // Passive `Aura.exe --no-window` (`next/server.js`) pre-warms an idle `codex.exe app-server`
+    // and its standby MCP children (`mcp_front.py`, `unreal_inspector.py`, `unreal_editor.py`) even
+    // when no Aura Desktop GUI window is open and no harness tool activity occurred recently.
+    const isPassiveServerAppServer =
+      auraServerPids.has(p.ParentProcessId) && /\bapp-server\b/i.test(cmd);
+    const isIdleHeadlessStandby =
+      isPassiveServerAppServer && !hasVisibleDesktopGui && !hasRecentHarnessWrites;
+
+    if (isIdleHeadlessStandby) {
+      standbyAgentPids.add(p.ProcessId);
+      standbyAgents.push({
+        pid: p.ProcessId,
+        ppid: p.ParentProcessId,
+        name,
+        reason: "passive_aura_server_standby_codex",
+      });
+    } else {
       competingAgentPids.add(p.ProcessId);
       competingAgents.push({
         pid: p.ProcessId,
@@ -224,15 +254,36 @@ export function classifyAuraProcesses(processes, guiWindows = [], recentHarness 
     const cmd = String(p.CommandLine || "");
     const ppid = p.ParentProcessId;
 
-    if (competingAgentPids.has(p.ProcessId)) continue;
+    if (competingAgentPids.has(p.ProcessId) || standbyAgentPids.has(p.ProcessId)) continue;
     if (/^UnrealEditor(\.exe)?$/i.test(name)) continue;
 
+    const isChildOfStandby = standbyAgentPids.has(ppid);
+
     if (/harness[\\/]+autopilot[\\/]+mcp_front\.py/i.test(cmd)) {
-      competingChildren.push({
+      if (isChildOfStandby) {
+        standbyChildren.push({
+          pid: p.ProcessId,
+          ppid,
+          name,
+          reason: "standby_aura_harness_mcp_front",
+        });
+      } else {
+        competingChildren.push({
+          pid: p.ProcessId,
+          ppid,
+          name,
+          reason: "aura_harness_mcp_front",
+        });
+      }
+      continue;
+    }
+
+    if (isChildOfStandby) {
+      standbyChildren.push({
         pid: p.ProcessId,
         ppid,
         name,
-        reason: "aura_harness_mcp_front",
+        reason: "standby_child_of_passive_codex",
       });
       continue;
     }
@@ -265,17 +316,17 @@ export function classifyAuraProcesses(processes, guiWindows = [], recentHarness 
   }
 
   const hasActiveAgentWorkers = competingChildren.length > 0;
-  const hasVisibleDesktopGui = guiWindows.length > 0;
-  const hasRecentHarnessWrites = recentHarness.length > 0;
-  // Note: passive `Aura.exe --no-window` (`next/server.js`) may pre-spawn an idle `codex.exe app-server`
-  // with 0 MCP worker children, 0 GUI windows, and 0 recent harness activity. Only treat it as an active
-  // conflict when it actually spawns MCP/harness workers (`mcp_front.py` / `unreal_editor.py`) or shows
-  // active harness writes / visible Desktop GUI activity.
+  // Treat as an active conflict whenever:
+  // 1. Non-standby Aura/Codex MCP/harness workers are present; OR
+  // 2. Visible Aura Desktop GUI has an agent or recent harness writes; OR
+  // 3. Any competing agent exists alongside recent harness writes.
+  // Headless `Aura.exe next/server.js -> codex.exe app-server` with 0 GUI windows and 0 recent harness
+  // writes is classified as `idleCodexStandby=true, hasConflict=false` to eliminate false positives.
   const hasConflict =
     hasActiveAgentWorkers ||
-    (hasVisibleDesktopGui && hasRecentHarnessWrites) ||
+    (hasVisibleDesktopGui && (competingAgents.length > 0 || hasRecentHarnessWrites)) ||
     (competingAgents.length > 0 && hasRecentHarnessWrites);
-  const idleCodexStandby = competingAgents.length > 0 && !hasConflict;
+  const idleCodexStandby = standbyAgents.length > 0 && !hasConflict;
 
   return {
     checkedAt: new Date().toISOString(),
@@ -283,6 +334,8 @@ export function classifyAuraProcesses(processes, guiWindows = [], recentHarness 
     idleCodexStandby,
     competingAgents,
     competingChildren,
+    standbyAgents,
+    standbyChildren,
     desktopGuiWindows: guiWindows,
     recentHarnessActivity: recentHarness,
     unrealEditorCount: unrealEditors.length,
@@ -315,8 +368,9 @@ export async function detectAuraConflictCached(options = {}) {
 }
 
 export async function stopCompetingAuraAgents(options = {}) {
+  const forceStandby = Boolean(options.forceStandby);
   const report = await detectAuraConflict(options);
-  if (!report.hasConflict) {
+  if (!report.hasConflict && !(forceStandby && report.idleCodexStandby)) {
     return {
       stoppedPids: [],
       failed: [],
@@ -328,6 +382,8 @@ export async function stopCompetingAuraAgents(options = {}) {
   const pids = new Set([
     ...report.competingAgents.map((a) => a.pid),
     ...report.competingChildren.map((c) => c.pid),
+    ...(forceStandby ? (report.standbyAgents || []).map((a) => a.pid) : []),
+    ...(forceStandby ? (report.standbyChildren || []).map((c) => c.pid) : []),
   ]);
 
   const stopped = [];
@@ -391,9 +447,10 @@ async function runCli() {
   const args = new Set(process.argv.slice(2));
   const asJson = args.has("--json");
   const stopOnly = args.has("--stop-agent-only");
+  const forceStandby = args.has("--include-standby");
 
   if (stopOnly) {
-    const res = await stopCompetingAuraAgents();
+    const res = await stopCompetingAuraAgents({ forceStandby });
     if (asJson) {
       process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
     } else {
@@ -412,8 +469,11 @@ async function runCli() {
   } else if (report.hasConflict) {
     process.stdout.write(`${formatConflictMessage(report)}\n`);
   } else {
+    const standbyInfo = report.idleCodexStandby
+      ? `, idleStandbyCodex=${(report.standbyAgents || []).length}(workers=${(report.standbyChildren || []).length})`
+      : "";
     process.stdout.write(
-      `OK: No competing Aura Desktop agent active (UE editors=${report.unrealEditorCount}, passiveAuraServer=${report.passiveAuraServerRunning}).\n`
+      `OK: No competing Aura Desktop agent active (UE editors=${report.unrealEditorCount}, passiveAuraServer=${report.passiveAuraServerRunning}${standbyInfo}).\n`
     );
   }
   process.exit(report.hasConflict ? 2 : 0);
