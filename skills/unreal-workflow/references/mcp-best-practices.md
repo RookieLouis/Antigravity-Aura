@@ -45,7 +45,7 @@
    - **软路径对象包装**：`{"refPath": "/Game/Folder/BP_Foo.BP_Foo"}`（UE 5.9 `ObjectToolset`、`BlueprintToolset`、`AssetToolset.FindAssets.filter.assetType` 等要求对象而非裸字符串！）
    - **包路径（无 `.AssetName`）**：`/Game/Folder/BP_Foo`（Aura `get_blueprint_properties` 的 `soft_path_from_project_root` 等明确要求不带后缀）
    - **关卡蓝图路径**：`<MapPath>.<MapName>:PersistentLevel.<MapName>`（如 `/Game/Maps/Arena.Arena:PersistentLevel.Arena`，Graph DSL 专用）
-   - **磁盘绝对路径**：`<project-root>\Content\...uasset`（只用于本机文件备份和原生代码读写，绝不传给 UE 资产工具）
+   - **磁盘绝对路径**：`E:\Unreal_Projects\...\Content\...uasset`（只用于本机文件备份和原生代码读写，绝不传给 UE 资产工具）
 
 4. **Schema 先行，严禁盲猜参数**
    - 调用 UE 5.9 `unreal_mcp` 严格按 `list_toolsets` → `describe_toolsets` → `describe_tools` → `call_tool`。
@@ -58,7 +58,7 @@
    - 一次逻辑任务内的所有声明（变量/函数/接口）与图体改动全部完成后，最后统一 `CompileBlueprint` 一次。
 
 6. **零额度与版本/备份归档红线不妥协**
-   - 已纳入 Git 跟踪的 UE 工程，改动 `.uasset` / 源码 / 配置前先核验工作区干净或建立安全点 `git commit`（替代逐次手动备份）；重要里程碑用 `scripts/archive-ue-milestone.ps1` 输出剔除缓存的干净快照到 `<archive-root>`；仅未纳入 Git 的资产/非 Git 工程以及插件/Skill/配置改动保留备份至 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`（绝不放进 `Content/`）。
+   - 已纳入 Git 跟踪的 UE 工程，改动 `.uasset` / 源码 / 配置前先核验工作区干净或建立安全点 `git commit`（替代逐次拷入 `03_Backup`）；重要里程碑用 `scripts/archive-ue-milestone.ps1` 输出剔除缓存的干净快照到 `E:\Unreal_Projects\00_项目备份`；仅未纳入 Git 的资产/非 Git 工程以及插件/Skill/配置改动保留备份至 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（绝不放进 `Content/`）。
    - 绝不试图绕过 `AURA_MCP_HIDDEN_TOOLS` 调用云端付费代理，也绝不绕过 Aura 宿主鉴权强连内部私有端点；Autopilot 运行期间禁止对同一工程执行任何写入。
 
 7. **修改 `MaterialParameterCollection`（MPC）严禁覆盖参数 `Id`（GUID），且禁止在 UE 5.9 中在线触发材质 `IsMasked(): false → true` 转换**
@@ -91,14 +91,14 @@
    - **`inject_input_action` 能动但 `simulate_key_press` 不动** → IMC 未添加到子系统、键位映射错、或 UI / `SetInputModeUIOnly` 抢走了键盘焦点；
    - **两者都能动，但用户物理键盘 WASD 不动** → 宿主/系统层拦截（Aura `[Autopilot]` 后台录制未收尾、Windows 中文 IME 吞键、主 DLL 过旧未含 IME 防护、或视口未获焦）。
    - 测完立即 `stop_pie`。
-4. **安全点、修复与回归**：确认 Git 安全点（未入 Git 资产先做兜底备份）→ 修复逻辑/映射/IME 防护（C++ 需持久化交付时调用 `ue_ed.rebuild_and_restart_editor` 更新磁盘主 DLL）→ `run_verification_sequence` 实测 W/A/S/D 四向位移（涉及 IME 防护时额外连测两次 PIE 确认解除与恢复日志成对且无泄漏）→ `stop_pie` → 分层汇报。
+4. **安全点、修复与回归**：确认 Git 安全点（未入 Git 资产先备份至 `03_Backup`）→ 修复逻辑/映射/IME 防护（C++ 需持久化交付时调用 `ue_ed.rebuild_and_restart_editor` 更新磁盘主 DLL）→ `run_verification_sequence` 实测 W/A/S/D 四向位移（涉及 IME 防护时额外连测两次 PIE 确认解除与恢复日志成对且无泄漏）→ `stop_pie` → 分层汇报。
 
 ### Playbook 2：组件偏移 / 材质过曝 / 视觉 Bug（如枪械红外线位置与亮度）
 1. **属性与着色器定位**：先查 `Engine.LogSubsystem(logCategory="LogMaterial")` 排除材质编译失败回退 `DefaultMaterial`（尤其是引用了 MPC 的材质），再用 `ue_ed.get_blueprint_component_properties` + `ue_ins.get_blueprint_material_properties`（或 UE 5.9 `ObjectToolset.GetProperties`）读取挂载 Socket、RelativeLocation/Rotation、以及材质实例 / MPC 参数。
 2. **建立基线与实机验收（按 Token 效率自由择优）**：
    - 逐像素调参、组件坐标对齐与快速前后对比，优先由当前主模型驱动 `ue_ed` 本地 PIE 套件：`start_pie` → `run_verification_sequence`（含 `set_player_transform` / `inject_input_action` / `capture_pie_frame`）→ `stop_pie` → `measure_image` 裁切并量化高亮区域 RGB/像素范围与准星相对偏移；
    - 需多视角综合验收、长链路玩法联动或独立 `<Video>` 录像报告时，保存资产、保持 PIE 关闭且不提前截图，直接调用 `ue_ed.verification_agent` 由云端 Autopilot 验收并产出 `VERDICT`（额度受限时自动回退本地）。
-3. **修改与前后对比**：确认 Git 安全点（未入 Git 资产先做兜底备份）→ 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
+3. **修改与前后对比**：确认 Git 安全点（未入 Git 资产先备份至 `03_Backup`）→ 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
    - **多武器/多子类共用资产须全系实拍**：凡修改跨多把武器或多种角色共用的挂点组件、配件逻辑、通用材质或 `Socket` 偏移，严禁只抽检单把枪/单个资产，必须结合 `capture_pie_frame` 逐一实拍全系子类（如全部枪械的 ADS/双持/偏移），避免漏检挂点朝向差异或 CDO 迁移归零等纯数值测试难以暴露的视觉问题。
 
 ### Playbook 3：新建完整玩法子系统（架构设计 + 资产命名 + 蓝图/Input/UMG-MVVM/网络同步）
@@ -127,7 +127,7 @@
 1. **代码修改与编译分层**：
    - 若已安装 `ue5-architecture`（涉及架构重构/BP 迁 C++）与 `ue5-epic-cpp-standard`（编写/修改/Review UE C++），按优先级协同遵守规范；新增 C++ 模块前必须先说明理由与成本并获用户确认；
    - 编译/日志排错先读 `/Skills/Engine/unreal-log-triage` 或 `/Skills/Engine/unreal-build-diagnosis`；
-   - 用 Antigravity 原生文件工具改 `.h`/`.cpp`（改前先确认 Git 安全点，非 Git 工程先做兜底备份）；
+   - 用 Antigravity 原生文件工具改 `.h`/`.cpp`（改前先确认 Git 安全点，非 Git 工程先备份至 `03_Backup`）；
    - 调试期仅改 `.cpp` 实现体 → 优先用 Aura `ue_ed.trigger_live_coding` 秒级热重载（注：UE 5.9 `unreal_mcp` 的 `LiveCodingToolset` 存在 `Tool not found` 路由问题；若在 C++ 中动态调用未静态链接的系统 Win32 API 如 `imm32.dll`/`user32.dll`/`msctf.dll`，优先使用 UE 原生 HAL `FPlatformProcess::GetDllHandle(TEXT("imm32.dll"))` + `FPlatformProcess::GetDllExport(...)` 获取 `void*`，既避免引入 `<Windows.h>` 宏污染，又天然规避 UE 5.9 MSVC `/we4191` 对 `GetProcAddress` 返回 `FARPROC` 强转函数指针的 `C4191` 编译报错）；
    - **重要**：Live Coding 仅生成临时 `.patch_N.exe`，**重启编辑器后即失效**；凡需跨重启持久生效的 C++ 交付，以及改了 `UCLASS`/`UPROPERTY`/`UFUNCTION` 反射宏、类内存布局或 `.Build.cs` 时，必须调用 Aura `ue_ed.rebuild_and_restart_editor` 完整重编并核对 `Binaries/Win64/UnrealEditor-<Module>.dll` 时间戳已更新，随后在重启后的新进程中做一次零热补丁回归。
    - **UE 5.9 Cascade C++ 模块拆分提示**：UE 5.9 已将旧 Cascade（`Particles/ParticleSystem.h`、`UParticleSystem`、`UCascadeFunctionLibrary::SpawnEmitterAtLocation/Attached`）从 `Engine` 拆分到内置插件模块 `CascadeRuntime`；C++ 迁移涉及旧 Cascade 粒子特效时，须在 `.Build.cs` 的 `PublicDependencyModuleNames` 中加入 `"CascadeRuntime"`，并改用 `#include "CascadeFunctionLibrary.h"` + `UCascadeFunctionLibrary::SpawnEmitter*`（而非 `UGameplayStatics::SpawnEmitter*`）。
@@ -144,32 +144,38 @@
    - 首次调用 `PythonScriptingTools.execute_python` 前先调 `read_me`，不熟悉的 UE 5.9 API（音频、MetaSounds、建模、物理、Niagara、材质、PCG、网络、UI、Sequencer、动画等）先用 `search_symbols` / `get_symbol` 核实真实签名（构造旋转量务必使用关键字参数 `unreal.Rotator(pitch=..., yaw=..., roll=...)`）。
 2. **先 Dry-Run 审计，再安全点与批处理执行**：
    - 批量操作（命名校验、材质替换、LOD 检查、关卡批量清理、元数据/标签补全）**先跑只读 Dry-Run** 输出命中清单与影响面；
-   - 确认范围并建立 Git 安全点（未入 Git 资产先做兜底备份）后，通过单段 `execute_python`（可内部组合 `call_tool`）确定性执行并只返回精简 JSON 统计结果。
+   - 确认范围并建立 Git 安全点（未入 Git 资产先备份至 `03_Backup`）后，通过单段 `execute_python`（可内部组合 `call_tool`）确定性执行并只返回精简 JSON 统计结果。
 3. **沉淀复用脚本与跨工具链协同**：
    - 对高频重复流程，经用户同意将脚本沉淀到项目受控脚本目录（如 `Tools/UnrealAutomation/`，绝不放进 `Content/`），便于手动一键复用或结合 `/Skills/Engine/unreal-headless-run` 接入 CI/CD；
    - 如任务需要引入外部素材，优先走 UE 5.9 `FabToolset.FabToolset`（`SearchFabMyLibrary` / `SearchFabListings` → `GetFabListingDetails` → 用户确认后 `InstallFabListing`），报告必原样保留 `fabUrl`。
 
-### Playbook 7：进阶 Audio Design 最佳实践与实机录波 / DSP 频谱 / 听感闭环验收
+### Playbook 7：进阶 Audio Design 最佳实践、声画同步（AV-Sync）与实机录波 / DSP 频谱 / 听感闭环验收
 1. **总线拓扑、路由与增益分层审计（先治本，绝不靠 Limiter 硬压削波）**：
    - **Submix 动态分层与父子链接**：`SFXSubmix` 仅挂总线压缩器（如 `DYN_SFX_MasterPunch`：`Compressor`, `Threshold=-11 dB`, `Ratio=3.0`, `Attack=6 ms`, `Release=80 ms`, `LookAhead=3 ms`），`MainSubmix` 仅挂砖墙限幅器（`LIM_MasterBrickwall`：`Limiter`, `Peak`, `Ratio=40.0`, `Attack=0.2 ms`, `LookAhead=5 ms`）；注意 UE `USubmixEffectDynamicsProcessor` 的 `OutputGainDb` 叠加在 `ThresholdDb` **之后**（若设 `Threshold=-2.5 dB` + `Output=-1.6 dB` 会把天花板压到 `-4.1 dBFS`），目标 `-1.5 dBFS` 峰值应设为 `Threshold=-0.8 dB` + `Output=-0.7 dB`。UE 5.9 Python 无法直接修改 `USoundSubmix.parent_submix`，需通过 4 行 C++ 静态辅助函数调用 `ChildSubmix->SetParentSubmix(ParentSubmix, true)` 构建多层母带树。严禁两级硬压缩串联压扁瞬态。
    - **防范引擎后置 Reverb 绕过限幅器削波**：`SoundClass.default2d_reverb_send_amount` 会把 2D 湿声送入引擎默认 `MasterReverbSubmix`，在 `MainSubmix` 限幅**之后**才汇总到 `Engine MasterSubmix`；须将 2D 混响发送收敛在 `0.20–0.28` 并为 `LIM_MasterBrickwall` 预留 `-1.5 ~ -1.8 dB` 输出余量，避免室内重混响叠加干声产生 `0.00 dBFS` 削波。
    - **全量扫清 `SoundClass = None` 与 AnimNotify 机械音绕过**：递归扫描工程全部音频目录（含第三方/Lyra 依赖目录）将未归类 `SoundWave` 统一指派到 `SC_Character / SC_UI / SC_Ambient`；重点核查武器拉栓/泵动/换弹 `AnimNotify_PlaySound` 与 Equip/ADS Foley，消除双层重复播放，并将所有机械 Foley 压低到主枪声之下 `10–14 dB`。
    - **MetaSound 增益与参数守则**：`MetaSoundSource` 的 `Wave Player` 直接读原始 PCM 并**忽略 `USoundWave::Volume`**，武器响度层级须在 MetaSound 内部 Mixer 或调用侧 `FireVolumeMultiplier` 上精确标定；避免直接复用缺少运行时输入参数（如 `Speed`/`IsPlayer`）的模板 MetaSound（如 Lyra 脚步），应补齐参数或改用独立干净的 `SoundCue`。
-2. **真实可听的 DSP 效果与空间声学设计**：
+2. **声画同步（AV-Sync）全链路审计与治理（杜绝音画错位、随机漂移与幽灵音效）**：
+   - **WAV 前导静音批量清理与 `PRIME_ON_LOAD`**：全量导出/扫描武器开火、空仓扳机、切枪/收枪、ADS、换弹、脚步/起跳/落地/滑铲/匍匐及命中音效的真实 PCM 起振时间；凡前导静音 `> 25 ms` 的非刻意留白单发/瞬态音效必须无损裁剪（加 `3–5 ms` 淡入防爆音）并重导，重导前后须快照并完整恢复 `USoundWave` 全部元数据（`sound_class_object`/`volume`/`pitch`/`attenuation_settings`/`looping`/`sound_submix_object`/`concurrency_set`），同时将高频即时触发音效统一置为 `LoadingBehavior = PRIME_ON_LOAD` 消除首次播放流式解码延迟。
+   - **武器换弹 / 拉栓 / 检视骨骼对轨与多事件音轨同步**：逐一提取各武器弹匣（`Mag`/`Mag_1`/`Mag_2`）、套筒/枪机（`Slide`/`Bolt`）及玩家手臂动画的真实骨骼关键帧，与对应 `AnimMontage` 通知时刻 + 烘焙 `SoundWave` 能量峰做毫秒级对轨（目标 `|Δt| ≤ 30–50 ms`）；**严禁对长时烘焙多事件 Foley（如 2–6 s 换弹轨）施加随机 Pitch 偏移**（±3% 音高在 4 s 尾段会累计 ±120 ms 错位），须锁定按蒙太奇真实 `Montage_GetPlayRate()` 播放、从 `Montage_GetPosition()` 精确续播，并用按武器网格分桶的引用计数管理 `AnimNotifyState` 生命周期，确保 Hipfire↔ADS 换弹切换无缝续播不断音、不重头播、不互相误杀且 AI 敌人与本地玩家彻底隔离。同时检查 AnimBP 中 `ModifyBone`（如空仓挂机套筒锁定）须置于 `Slot` 节点**之前**，避免动画槽被硬覆盖导致有声无画。
+   - **脚步与移动 1:1 帧同步（淘汰 Tick+Delay 伪脚步）**：禁止用输入轴非零 + `Delay` 计时器驱动脚步声（易产生停步幽灵步、顶墙空踩、起跳空步、滑铲/匍匐重步及渐进相位漂移）；改用自定义 `UAnimNotify` 精确打在第一/第三人称移动动画（Walk / Sprint / Crouch）真实脚掌落地帧，并在 C++ 回调中严格门控 `!IsFalling && IsMovingOnGround && !IsSliding && !IsProning && Speed2D >= 阈值` + 混合空间防双触发冷却（如 `0.15–0.18 s`），同步用实际接地速度门控腿部 AnimInstance 移动输入与武器晃动，并补齐各物理材质（Default/Concrete/Wood/Gravel/Metal）Jump/Land/EndSlide 缺失槽位。
+   - **物理交互与延迟驱动对齐**：抛壳落地声严禁使用硬编码 `Delay(0.8–1.2 s)`，须开启刚体碰撞通知改由 `ReceiveHit`（`DoOnce`）在真实着地瞬间与命中坐标发声；门关闭判定容差收紧至 `≤ 2.5°` 防半开提前响锁声；投掷物碰撞与伤害/耳鸣增益严格做 `FClamp` 防低帧率速度异常爆音；拉环/投掷手部与道具蒙太奇 `BlendOut` 时长对齐。
+3. **真实可听的 DSP 效果与空间声学设计**：
    - **爆炸震荡 / 水下闷削优先走 Submix 硬件级低通**：UE 5.9 `USoundMix` 的 `AudioEQEffect` 既难在 Python 编辑又易对 MetaSound 闷削不足；改用 `SoundSubmixEffectFactory`（`sound_effect_submix_preset_class = SubmixEffectFilterPreset`）新建 24 dB/oct `LADDER` `LOW_PASS`（推荐 **`195 Hz, Q=0.78`**——注意过高 `Q=1.4` 配合 `420 Hz` 会在 `300–450 Hz` 产生谐振峰反致质心超 `250 Hz`），运行时通过 `UAudioMixerBlueprintLibrary::SetSubmixEffectChainOverride` / `ClearSubmixEffectChainOverride` **同步挂入 `SFXSubmix` 与 `AmbientSubmix`**（仅留 `SM_UI` 供耳鸣与 Hitmarker 穿透），即可实现频谱质心跌至 `~100 Hz`（`< 200 Hz`、`Pres=0%`）的真实窒息闷削听感。
    - **`AudioVolume` 室内外环境衰减必开 3D 空间化**：`AmbientSound` 的 `UAudioComponent` 必须开启 `allow_spatialization = True` 才会被 `AudioVolume` 应用 `ExteriorVolume` 与 `ExteriorLPF`（纯 2D 声源会被忽略）；同时配大范围 `non_spatialized_radius_start/end`（如 `4500/7000 uu`）与高 `falloff_distance`，兼顾室外宽立体声与进屋瞬间 `-10 ~ -15 dB` 衰减 + `< 300 Hz` 闷削。
    - **动态室内外枪声尾音**：开火时多向短射线计算 `OutdoorFactor`，室内切换紧致墙面早期反射尾音并略升音高、室外切换开阔远距尾音并略降音高，叠加 `UE_LOGFMT` 输出便于自动化回归验证。
-3. **PIE 48 kHz 主总线实机录波 → DSP 量化体检 → `read_file` 多模态直听闭环**：
+4. **PIE 48 kHz 主总线实机录波 + 视觉对轨 → DSP 量化体检 → `read_file` 多模态直听闭环**：
    - **录波防失焦静音**：在测试/角色 `UFUNCTION` 封装 `UAudioMixerBlueprintLibrary::StartRecordingOutput(..., nullptr)` / `StopRecordingOutput(..., WavFile, FileName, SubDir, nullptr)`，录前自动保存并置 `au.DisableAppVolume = 1`，录后及 `EndPlay` 自动还原，杜绝自动化非激活 PIE 窗口录出纯静音。
-   - **实机测试编排要点**：① 室内屋顶下传送传 `snap_to_ground=false` + 显式室内高度，防射线吸附至屋顶上方；② 多材质脚步用 `inject_input_action(IA_Move, hold_seconds=...)` + `wait_pie_seconds(...)` 真实位移；③ 全自动枪械点射录波把 `StartFire` + `StopFire` 合并到同一次 `pie_scene_edit` 批处理，避免非激活 PIE 低帧率（~3 FPS / 333 ms 单帧）导致自动开火计时器在 1 ms 内同相堆叠多发假性削波。
-   - **AAA FPS 量化验收基准（`numpy` DSP 体检）**：
+   - **实机测试编排要点**：① 室内屋顶下传送传 `snap_to_ground=false` + 显式室内高度，防射线吸附至屋顶上方；② 多材质脚步与停步/顶墙测试用 `inject_input_action(IA_Move, hold_seconds=...)` + 停步后 `1.5–2.0 s` 静默观察窗，实证 **0 停步幽灵步、0 顶墙步、0 腾空/滑铲重步** 且步频与 `Player_Body_FP` 落地周期严丝合缝；③ 武器换弹与开火实测须配合 `record_burst` 抓帧，交叉核验开火声起振（`< 25 ms`）、弹匣/套筒关键帧与音频瞬态对齐（`|Δt| ≤ 50 ms`）以及换弹中途切换 Hipfire↔ADS 音轨无中断/无重播；④ 全自动枪械点射录波把 `StartFire` + `StopFire` 合并到同一次 `pie_scene_edit` 批处理，避免非激活 PIE 低帧率（~3 FPS / 333 ms 单帧）导致自动开火计时器在 1 ms 内同相堆叠多发假性削波。
+   - **AAA FPS 量化验收基准（`numpy`/Node DSP 体检 + AV-Sync 对轨）**：
      - **削波与余量**：全场景严格 **`0 clips`**（`|sample| < 0.999`），主总线峰值 **`-1.0 ~ -2.0 dBFS`**；
+     - **声画同步（AV-Sync）**：单发开火/空扳机/切枪/脚步瞬态起振延迟 **`< 25 ms`**；换弹/拉栓关键机械动作与音频能量峰误差 **`|Δt| ≤ 50 ms`** 且全程 `Pitch = 1.0` 无渐进漂移；换弹中切 ADS 连续无断层；停步/顶墙/空步/滑铲重步严格为 **`0`**；
      - **环境与空间反差**：室外开阔底噪 **`-42 ~ -37 dBFS`**，进入室内/掩体 **`-10 ~ -15 dB`** 衰减且 Spectral Centroid 降至 **`< 300 Hz`**；
      - **多材质脚步**：Peak **`-20 ~ -13 dBFS`**（高于环境 `18–25 dB` SNR），Concrete / Metal / Wood 材质瞬态与频段分明；
      - **武器与 Foley 层级**：轻手枪 `<` 重手枪 `<` 突击步枪 `<` 霰弹枪 `≤` 狙击枪（单发 Peak `-6 ~ -1.5 dBFS`，Body RMS 逐级递进）；Equip / ADS / 拉栓 / 泵动 Foley 统一位于 **`-17 ~ -12 dBFS`**（低于主枪声 `10–14 dB`）；
      - **表面命中与 Hitmarker**：Concrete（低中频 `350–600 Hz`）、Metal（高频跳弹 `> 2500 Hz`、`Pres > 40%`）、Wood（空腔 `600–900 Hz`）、Body + Hitmarker（脆亮 `1500–2500 Hz`）均 `0 clips`；
      - **爆炸震荡 LPF**：峰值期 Spectral Centroid **`< 200 Hz`**、`Pres < 1%`、`Air ≈ 0%`，淡出后平滑恢复基线带宽。
-   - **直听复核与闭环迭代**：跑完 DSP 脚本后，**必须用 `read_file` 逐条直听每份 WAV**，捕捉瞬态刺耳、混响拖尾浑浊、双层叠音或空间割裂等听感问题；只要量化或听感任一项未达 AAA 基准，即刻执行「建立安全点/调优 → 复录 → 再量化再直听」，绝不半途而废。
+   - **直听复核与闭环迭代**：跑完 DSP 脚本后，**必须用 `read_file` 逐条直听每份 WAV 并检查关键 PIE 视觉帧**，捕捉瞬态刺耳、声画微偏、混响拖尾浑浊、双层叠音或空间割裂等听感问题；只要量化、声画对轨或听感任一项未达 AAA 基准，即刻执行「建立安全点/调优 → 复录 → 再量化再直听」，绝不半途而废。
 
 ### Playbook 8：UE 5.9 版本控制（Git + 全量 Git LFS）与网盘大版本归档闭环
 1. **新工程一键初始化（Azure DevOps 私有库 + 全量 Git LFS 优先）**：
@@ -177,13 +183,13 @@
    - **三条铁律**：① `.gitignore` 与 `.gitattributes` 必须以 **UTF-8 无 BOM** 写入且在 `git add -A` 前生效（否则 `.uasset`/`.umap` 会被误存为普通 Git Blob 撑爆仓库）；② 单人 UE + MCP 开发**绝不在 `.gitattributes` 加 `lockable`**（否则文件变只读会阻塞 UE Editor/MCP/Python 保存）；③ 启用 `core.longpaths=true`、`core.quotepath=false`、`credential.https://dev.azure.com.usehttppath=true`、`lfs.concurrenttransfers=8`、`http.version=HTTP/1.1`（防 Azure DevOps 网关在 HTTP/2 下对 `>250 MB` 的单文件 LFS `PUT` 报 `HTTP 413`），以及 `credential.msauthUseBroker=false` + `credential.msauthFlow=system`（防 Windows GCM 旧版内置 WebView 在 GitHub 联邦登录 Azure DevOps 时崩坏）。
    - 绑定 Azure DevOps 私有库后一次推送分支、LFS 对象与标签：`git push -u origin main` + `git push origin --tags`（微软 Azure DevOps 免费提供无限私有仓库容量与无限 Git LFS，单文件上限 50 GB，彻底规避 GitHub 100 MB 单文件与 1 GB 免费 LFS 限额）。
 2. **日常迭代安全点与回滚节奏**：
-   - 每次重大改造/重构/调音前先核对 `git status`（保持干净或先 `git commit` 留安全点），不再逐次手工拷贝到外部备份目录；
+   - 每次重大改造/重构/调音前先核对 `git status`（保持干净或先 `git commit` 留安全点），不再逐次手工拷贝到 `03_Backup`；
    - 某次编辑翻车（例如 DSL `full-rebuild path` 破坏蓝图连线）直接 `git checkout -- Content/...` 瞬时回滚，并在 UE 中执行 `ReloadAsset`（或重开资产）；验收通过后按功能做清晰语义化提交并定期 `git push`。
 3. **网盘大版本里程碑归档（干净目录快照）**：
    - 完成关键版本/阶段封版且 Git 工作区干净后，执行：
-     `& "<antigravity-aura>\scripts\archive-ue-milestone.ps1" -ProjectDir "<UEProjectDir>" -ArchiveRoot "<archive-root>" -Version "vX.Y" -Label "<milestone>" -Notes "<摘要>" -CreateGitTag`
-   - 脚本自动校验磁盘剩余空间、自动剔除 `Saved/`、`Intermediate/`、`DerivedDataCache/`、`Binaries/`、`.git/` 与插件缓存（常省去 5–10 GB 缓存），在 `<archive-root>\<ProjectName>\<ProjectName>_<Version>_<YYYYMMDD>_<Label>\` 生成干净可恢复快照、写入含精确 Git Commit/Tag 与恢复步骤的 `ARCHIVE_MANIFEST.txt`、并追加至 `<ProjectName>\ARCHIVE_INDEX.md` 台账。
-   - **恢复边界**：切勿直接在网盘同步目录内打开或编译工程；需回滚大版本时，先将目标归档快照复制到本地工作盘，再右键 `.uproject` 重新生成工程文件/编译 `Binaries`。
+     `& "<antigravity-aura>\scripts\archive-ue-milestone.ps1" -ProjectDir "<UEProjectDir>" -ArchiveRoot "E:\Unreal_Projects\00_项目备份" -Version "vX.Y" -Label "<milestone>" -Notes "<摘要>" -CreateGitTag`
+   - 脚本自动校验磁盘剩余空间、自动剔除 `Saved/`、`Intermediate/`、`DerivedDataCache/`、`Binaries/`、`.git/` 与插件缓存（常省去 5–10 GB 缓存），在 `E:\Unreal_Projects\00_项目备份\<ProjectName>\<ProjectName>_<Version>_<YYYYMMDD>_<Label>\` 生成干净可恢复快照、写入含精确 Git Commit/Tag 与恢复步骤的 `ARCHIVE_MANIFEST.txt`、并追加至 `<ProjectName>\ARCHIVE_INDEX.md` 台账。
+   - **恢复边界**：切勿直接在百度网盘同步目录内打开或编译工程；需回滚大版本时，先将目标归档快照复制到本地工作盘，再右键 `.uproject` 重新生成工程文件/编译 `Binaries`。
 
 ---
 
@@ -238,6 +244,7 @@
 | 启用多线程动画后 `AnimBlueprint` 编译 `0` 警告但仍存在未命中 Fast Path 的蓝图 VM 开销 | `AnimBlueprint.warn_about_blueprint_usage` 默认 `False` 会隐藏 Fast Path 警告；审计脚本须临时置 `True` 复编排查。对 `ModifyBone` 用 `Conv_BoolToDouble(bFlag)` / `SelectFloat(1,0,bFlag)` 驱动 `Alpha` 的节点，直接改用原生 `:AlphaInputType Bool :bAlphaBoolEnabled (self.bFlag)` + `AlphaBoolBlend(BlendInTime=0.0, BlendOutTime=0.0)` 即可在零延迟差异下全走 Fast Path |
 | Windows 上 `git ls-remote` / `git push` 连接 Azure DevOps（GitHub 联邦账号登录）时，GCM 弹出样式错乱、显示 `{{ message }}` 且无法登录的旧版弹窗 | GCM 默认使用 OS Broker / 旧版内置 WebView，无法正常渲染现代 GitHub 联邦登录页；执行 `git config --global credential.msauthUseBroker false` 与 `git config --global credential.msauthFlow system`（注意值为 `system` 而非 `browser`），切换系统默认浏览器完成 OAuth 授权即可秒通 |
 | 推送 UE 大体积单文件（如 `277 MB` `*_BuiltData.uasset`、`314 MB` `.mp4`）至 Azure DevOps Git LFS 时，其余数千文件成功但超大单文件报 `HTTP 413` | Azure DevOps 网关在默认 HTTP/2 下对超大 LFS `PUT` 请求易触发 `HTTP 413`；在仓库内配置 `git config --local http.version HTTP/1.1` 后重推即可只补传失败的超大对象并 100% 通过 |
+| UE 5.9 Python 读写 `AnimMontage.get_editor_property("notifies")` 报 protected 错误，或用 `AssetImportTask(replace_existing=True)` 重导裁剪 WAV 后丢光 `SoundWave` 属性 | ① 读写蒙太奇通知统一改用 `unreal.AnimationLibrary.get_animation_notify_events` / `remove_animation_notify_events_by_name` / `add_animation_notify_*`；② `AssetImportTask` 覆盖重导 `.wav` 会重置 `USoundWave` 元数据，重导前务必快照并在重导后立即恢复 `sound_class_object`/`volume`/`pitch`/`attenuation_settings`/`looping`/`sound_submix_object`/`concurrency_set`/`loading_behavior` 再落盘 |
 
 ---
 

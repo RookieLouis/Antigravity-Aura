@@ -50,7 +50,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 ### 范式 C：扩展领域工具集 + 先加载 UE 5.9 官方 Skills
 - 进入 MetaSounds、Niagara、PCG、Sequencer/ControlRig、UMG/MVVM、TextureGraph、Mutable、Dataflow、C++ 编译排错、日志分析或包体裁剪任务前，先调 `ToolsetRegistry.AgentSkillToolset.GetSkills` 加载对应 UE 5.9 官方指南（路径清单见 [UE 5.9 工具集速查](./references/ue5.9-mcp-toolsets.md) 第 4 节）。注：当前 UE 5.9 `MetaSoundToolset.MetaSoundAuthoringToolset.*` 在 `call_tool` 侧存在 `Tool not found` 路由缺口，构图与修改回退至 `ue_ed.execute_unreal_python` + `MetaSoundEditorSubsystem`。
-- **Audio Design 专项闭环**：凡涉及音频系统与混音调优，须按 [协同最佳实践指南](./references/mcp-best-practices.md) Playbook 7 执行「Submix/SoundClass 全量审计 → PIE 48 kHz 主总线录波（自动保活 `au.DisableAppVolume 1`）→ DSP 频谱量化 + `read_file` 逐条直听 → 迭代复录至 0 削波与 AAA 声学层级」。
+- **Audio Design 与声画同步专项闭环**：凡涉及音频系统与混音调优，须按 [协同最佳实践指南](./references/mcp-best-practices.md) Playbook 7 执行「Submix/SoundClass 全量审计 → 声画同步（AV-Sync）全链路治理（WAV 前导静音修剪、`PRIME_ON_LOAD`、骨骼关键帧 vs 音频瞬态对轨、烘焙 Foley 禁随机 Pitch、落地帧 `AnimNotify` 脚步门控与物理命中对轨）→ PIE 48 kHz 主总线录波 + 视觉对轨 → DSP 频谱/起振量化 + `read_file` 逐条直听 → 迭代复录至 0 削波、零声画错位与 AAA 声学层级」。
 - Fab 资源检索与安装优先走 `FabToolset.FabToolset`（报告必原样附带 `fabUrl`，仅在用户明确要求时安装）；其余专业领域直连对应原生 Toolsets（清单见速查手册第 3 节）。
 
 ### 范式 D：Python 自动化底座（确定性批处理与脚本沉淀）
@@ -72,11 +72,11 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 - 动手前先只读确认当前连接的实际 UE 工程（`ue_ins.get_editor_status` / `AssetToolset.GetAssetContentRoots`），不混淆不同工程的资产。
 - 严格区分四类路径形态（规范软对象路径 `/Game/.../BP.BP`、`{"refPath": ...}` 包装对象、不带后缀的包路径、关卡蓝图 `:PersistentLevel.` 路径，详见 [协同最佳实践指南](./references/mcp-best-practices.md) 第 2 节第 3 条）；未实测读取的属性/连线一律标为未核实。
 - **Git 管日常迭代（替代逐次手动备份）**：
-  - 对已纳入 Git + 全量 Git LFS（推荐 Azure DevOps 免费无限 LFS 私有库）的 UE 工程，动手前先检查 `git status` 确保工作区干净或先建立安全点提交（`git commit`），**不再每次修改都手工拷贝到备份目录**；完成编译与 PIE 验收后再做清晰语义化提交；单人开发 `.gitattributes` 严禁加 `lockable`（防只读属性阻塞 UE Editor/MCP 保存）。
+  - 对已纳入 Git + 全量 Git LFS（推荐 Azure DevOps 免费无限 LFS 私有库）的 UE 工程，动手前先检查 `git status` 确保工作区干净或先建立安全点提交（`git commit`），**不再每次修改都手工拷入 `03_Backup`**；完成编译与 PIE 验收后再做清晰语义化提交；单人开发 `.gitattributes` 严禁加 `lockable`（防只读属性阻塞 UE Editor/MCP 保存）。
   - 新 UE 工程一键初始化：`& "<antigravity-aura>\scripts\init-ue-git-lfs.ps1" -ProjectDir "<UEProjectDir>" -InitialCommit`（可选 `-RemoteUrl "<AzureDevOpsGitUrl>" -Push`）。
 - **网盘管大版本归档（干净目录快照）**：
-  - 重要里程碑/版本封版时，确认 Git 工作区干净后执行：`& "<antigravity-aura>\scripts\archive-ue-milestone.ps1" -ProjectDir "<UEProjectDir>" -ArchiveRoot "<archive-root>" -Version "vX.Y" -Label "<milestone>" -CreateGitTag`（也可预设环境变量 `UE_ARCHIVE_ROOT` 省略 `-ArchiveRoot`）；自动剔除 `Saved/`、`Intermediate/`、`DerivedDataCache/`、`Binaries/`、`.git/`，生成含 `ARCHIVE_MANIFEST.txt` 的可恢复快照并更新 `ARCHIVE_INDEX.md`（详见 Playbook 8）。
-- **兜底备份保留边界**：改动 **未纳入 Git 的资产 / 非 Git 工程、Aura 桌面应用或 Antigravity 插件/Skill/脚本/配置** 前，仍先备份受影响原文件至 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），并记录原始绝对路径；**严禁放入会被扫描的 `Content/` 目录**。
+  - 重要里程碑/版本封版时，确认 Git 工作区干净后执行：`& "<antigravity-aura>\scripts\archive-ue-milestone.ps1" -ProjectDir "<UEProjectDir>" -ArchiveRoot "E:\Unreal_Projects\00_项目备份" -Version "vX.Y" -Label "<milestone>" -CreateGitTag`；自动剔除 `Saved/`、`Intermediate/`、`DerivedDataCache/`、`Binaries/`、`.git/`，在 `E:\Unreal_Projects\00_项目备份\<ProjectName>\<ProjectName>_<Version>_<YYYYMMDD>_<Label>\` 生成含 `ARCHIVE_MANIFEST.txt` 的可恢复快照并更新 `ARCHIVE_INDEX.md`（详见 Playbook 8）。
+- **`03_Backup` 兜底保留边界**：改动 **未纳入 Git 的资产 / 非 Git 工程、Aura 桌面应用或 Antigravity 插件/Skill/脚本/配置** 前，仍先备份受影响原文件至 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），并记录原始绝对路径；**严禁放入会被扫描的 `Content/` 目录**。
 
 ---
 
@@ -97,7 +97,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
   1. **本地 PIE 代理（当前主模型驱动 `ue_ed` 本地 PIE 套件，0 额度）**：适合定点回归、数值/输入位移验证、逐像素调参、多轮启停 PIE。标准流：`start_pie` → `run_verification_sequence`（合并输入/等待/采样/抓帧）→ 按需 `measure_image` / `start_state_recording` / `record_burst` / `attach_pie_frames` / `ui_snapshot` → **`stop_pie`**（必确认 `is_pie_active: false`）。PIE 内按钮点击/下拉框选值优先配合 UE 5.9 `WidgetFinder` + `WidgetExecutor`（避免浮动 PIE 窗口未置前丢释放事件）。
   2. **云端 Autopilot（`ue_ed.verification_agent`，消耗 Aura 额度）**：适合长链路自主探索 Playtest、多阶段玩法综合验收或需要独立 `<Video>` 录像报告。严格遵守调用前规则（不提前截 PIE/编辑器图防 4 MB 超限、不手动切关卡改传 `relevant_data.level_name`、仅传已确认事实、运行至 `LogAuraGamerMedia: Recording stopped` 前禁止并发写工程或手工键鼠测试）；遇额度/限额/桥接异常立即自动回退本地 PIE 代理。
   3. **补充回退**：仅在需要 `RewindDebuggerToolset` / `UMGDebuggerSubsystem` / `CommonUIToolset` 或 `ue_ed` 不可用时使用 UE 5.9 原生 PIE 工具。
-  4. **音频实机录波与听感闭环**：音频改动不满足于日志打印或截图，必须通过主总线 WAV 录波（自动开启 `au.DisableAppVolume 1`）+ `numpy` 频谱体检 + `read_file` 直接听音迭代验收（详见 Playbook 7）。
+  4. **音频实机录波、声画对轨与听感闭环**：音频改动不满足于日志打印或截图，必须通过主总线 WAV 录波（自动开启 `au.DisableAppVolume 1`）+ PIE 视觉帧/状态对轨 + `numpy`/DSP 频谱与起振误差体检 + `read_file` 直接听音迭代验收（详见 Playbook 7）。
 - **如实分层交付**：默认中文先给结论，再列资产路径、回读值、编译状态、PIE 实测结果与 Git 提交/安全点（或兜底备份/大版本归档路径）；严格区分 **工具返回成功 / 回读一致 / 编译通过 / PIE 实测通过**，未实测项明确标注。
 
 ---
@@ -122,8 +122,8 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 2. **分级处置**：
    - **已实测确认的新坑点、参数/Schema 偏差与文档缺口**：默认**无需先确认**，直接按第 3～4 步自动完成「备份 → 精准落地 → 同步并推送 Git 仓库」，并在回复末尾 `## Skill 与工具流程改进建议` 中汇报已落地的变更路径与 Commit；
    - **规则大改、结构性重构或插件脚本/MCP 配置改动**：先在交付末尾按格式上报待用户确认，未经同意不擅自改动。
-3. **备份与落地**：先按第 2 节备份受影响原文件到 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`，再做最小精准更新并完成静态校验（链接/JSON/计数）。
-4. **同步本机 Git 仓库**：落地已安装目录后，同步复制到本机源码仓库（`<local-source-repo>`，公开仓库严格脱敏，不含本机路径与项目私密信息）并提交推送（`git add / commit / push`）。
+3. **备份与落地**：先按第 2 节备份受影响原文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`，再做最小精准更新并完成静态校验（链接/JSON/计数）。
+4. **同步本机 Git 仓库**：落地已安装目录后，同步复制到本机源码仓库（`D:\02 GameDev\02 AI Agent\Antigravity-Aura`，公开仓库注意脱敏）并提交推送（`git add / commit / push`）。
 5. **下次实战复验**：在后续真实任务中核验该改进是否彻底消除痛点或引入新问题，未完全解决则继续迭代。
 
 完整上报模板、自检维度与改进落点映射见 [Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md) 第 6 节。
