@@ -10,7 +10,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 按需查阅的三份单一事实来源参考手册（平时零上下文占用，进入专项任务或查细节/坑点时按需读取）：
 - UE 5.9 原生 `unreal_mcp` / `insights_mcp` 工具集与引擎内置 80+ 官方 Skill 路径：[UE 5.9 MCP 工具集速查手册](./references/ue5.9-mcp-toolsets.md)
 - Aura 本地 `ue_ins`（53/53）与 `ue_ed`（107/107：106 本地零额度 + 1 按需云端 `verification_agent`）速查：[Aura 本地 MCP 工具速查手册](./references/aura-mcp-tools.md)
-- 重叠能力选型矩阵、跨通道 7 条铁律、高危坑点自愈表与 7 套端到端 Playbook：[Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md)
+- 重叠能力选型矩阵、跨通道 7 条铁律、高危坑点自愈表与 8 套端到端 Playbook：[Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md)
 
 ---
 
@@ -66,13 +66,17 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 ---
 
-## 2. 工程定位、并发冲突预检、路径核实与修改前备份
+## 2. 工程定位、并发冲突预检、路径核实与版本/归档管理
 
 - **并发冲突预检（防 Aura 桌面端撞车）**：在执行任何 UE 写入、编译或 PIE 操作前，先执行 `node <antigravity-aura>/scripts/check-aura-conflict.mjs` 确认没有活跃的 Aura 桌面端竞争代理（`AuraClient/.../codex.exe` / `harness/autopilot/mcp_front.py`）；`mcp-schema-proxy.mjs` 也会在 `ue_ed` 写/PIE 调用前自动做 3 秒缓存拦截。若用户授权停止竞争任务，运行 `node <antigravity-aura>/scripts/check-aura-conflict.mjs --stop-agent-only` **仅清理竞争代理进程**，保留 `UnrealEditor.exe` 与被动守护进程不断连。
 - 动手前先只读确认当前连接的实际 UE 工程（`ue_ins.get_editor_status` / `AssetToolset.GetAssetContentRoots`），不混淆不同工程的资产。
 - 严格区分四类路径形态（规范软对象路径 `/Game/.../BP.BP`、`{"refPath": ...}` 包装对象、不带后缀的包路径、关卡蓝图 `:PersistentLevel.` 路径，详见 [协同最佳实践指南](./references/mcp-best-practices.md) 第 2 节第 3 条）；未实测读取的属性/连线一律标为未核实。
-- **修改前必须备份**：改动 `.uasset`、C++ 源码或配置前，备份受影响原文件至：
-  `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），并记录原始绝对路径；**严禁放入会被扫描的 `Content/` 目录**。
+- **Git 管日常迭代（替代逐次手动备份）**：
+  - 对已纳入 Git + 全量 Git LFS（推荐 Azure DevOps 免费无限 LFS 私有库）的 UE 工程，动手前先检查 `git status` 确保工作区干净或先建立安全点提交（`git commit`），**不再每次修改都手工拷贝到备份目录**；完成编译与 PIE 验收后再做清晰语义化提交；单人开发 `.gitattributes` 严禁加 `lockable`（防只读属性阻塞 UE Editor/MCP 保存）。
+  - 新 UE 工程一键初始化：`& "<antigravity-aura>\scripts\init-ue-git-lfs.ps1" -ProjectDir "<UEProjectDir>" -InitialCommit`（可选 `-RemoteUrl "<AzureDevOpsGitUrl>" -Push`）。
+- **网盘管大版本归档（干净目录快照）**：
+  - 重要里程碑/版本封版时，确认 Git 工作区干净后执行：`& "<antigravity-aura>\scripts\archive-ue-milestone.ps1" -ProjectDir "<UEProjectDir>" -ArchiveRoot "<archive-root>" -Version "vX.Y" -Label "<milestone>" -CreateGitTag`（也可预设环境变量 `UE_ARCHIVE_ROOT` 省略 `-ArchiveRoot`）；自动剔除 `Saved/`、`Intermediate/`、`DerivedDataCache/`、`Binaries/`、`.git/`，生成含 `ARCHIVE_MANIFEST.txt` 的可恢复快照并更新 `ARCHIVE_INDEX.md`（详见 Playbook 8）。
+- **兜底备份保留边界**：改动 **未纳入 Git 的资产 / 非 Git 工程、Aura 桌面应用或 Antigravity 插件/Skill/脚本/配置** 前，仍先备份受影响原文件至 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），并记录原始绝对路径；**严禁放入会被扫描的 `Content/` 目录**。
 
 ---
 
@@ -94,7 +98,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
   2. **云端 Autopilot（`ue_ed.verification_agent`，消耗 Aura 额度）**：适合长链路自主探索 Playtest、多阶段玩法综合验收或需要独立 `<Video>` 录像报告。严格遵守调用前规则（不提前截 PIE/编辑器图防 4 MB 超限、不手动切关卡改传 `relevant_data.level_name`、仅传已确认事实、运行至 `LogAuraGamerMedia: Recording stopped` 前禁止并发写工程或手工键鼠测试）；遇额度/限额/桥接异常立即自动回退本地 PIE 代理。
   3. **补充回退**：仅在需要 `RewindDebuggerToolset` / `UMGDebuggerSubsystem` / `CommonUIToolset` 或 `ue_ed` 不可用时使用 UE 5.9 原生 PIE 工具。
   4. **音频实机录波与听感闭环**：音频改动不满足于日志打印或截图，必须通过主总线 WAV 录波（自动开启 `au.DisableAppVolume 1`）+ `numpy` 频谱体检 + `read_file` 直接听音迭代验收（详见 Playbook 7）。
-- **如实分层交付**：默认中文先给结论，再列资产路径、回读值、编译状态、PIE 实测结果与备份路径；严格区分 **工具返回成功 / 回读一致 / 编译通过 / PIE 实测通过**，未实测项明确标注。
+- **如实分层交付**：默认中文先给结论，再列资产路径、回读值、编译状态、PIE 实测结果与 Git 提交/安全点（或兜底备份/大版本归档路径）；严格区分 **工具返回成功 / 回读一致 / 编译通过 / PIE 实测通过**，未实测项明确标注。
 
 ---
 

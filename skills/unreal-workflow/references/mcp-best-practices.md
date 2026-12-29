@@ -57,8 +57,8 @@
    - **删除旧成员与清理硬依赖两步兜底**：`BlueprintDslToolset.Read` 仅序列化入口可达子图（不会暴露断开的孤立死节点），且对含 `Debug Key` / `Get IA_*` 等未解析节点的蓝图整资产 `Read` 会直接报错。因此：① 删除函数/变量前，跨蓝图排查调用点必须以 `BlueprintToolset.FindNodes` + 全量引用方 `CompileBlueprint` 兜底，绝不把 `Read` 报错跳过当作“无调用”；② 清空蓝图逻辑以切断硬依赖后，务必用 `BlueprintToolset.FindNodes` 扫清 `EventGraph` 中的孤立死节点，再调 `AssetToolset.GetDependencies` 确认脏引用已清零。
    - 一次逻辑任务内的所有声明（变量/函数/接口）与图体改动全部完成后，最后统一 `CompileBlueprint` 一次。
 
-6. **零额度与备份红线不妥协**
-   - 修改任何 `.uasset` / 源码 / 配置前，先备份受影响文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（绝不放进 `Content/`）。
+6. **零额度与版本/备份归档红线不妥协**
+   - 已纳入 Git 跟踪的 UE 工程，改动 `.uasset` / 源码 / 配置前先核验工作区干净或建立安全点 `git commit`（替代逐次手动备份）；重要里程碑用 `scripts/archive-ue-milestone.ps1` 输出剔除缓存的干净快照到 `<archive-root>`；仅未纳入 Git 的资产/非 Git 工程以及插件/Skill/配置改动保留备份至 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`（绝不放进 `Content/`）。
    - 绝不试图绕过 `AURA_MCP_HIDDEN_TOOLS` 调用云端付费代理，也绝不绕过 Aura 宿主鉴权强连内部私有端点；Autopilot 运行期间禁止对同一工程执行任何写入。
 
 7. **修改 `MaterialParameterCollection`（MPC）严禁覆盖参数 `Id`（GUID），且禁止在 UE 5.9 中在线触发材质 `IsMasked(): false → true` 转换**
@@ -79,7 +79,7 @@
 
 ---
 
-## 4. 七套端到端“黄金组合拳”Playbook
+## 4. 八套端到端“黄金组合拳”Playbook
 
 ### Playbook 1：角色输入 / 移动失灵（如 WASD 无响应）
 1. **先查日志排除宿主层拦截（高发坑点）**：先查 `Saved/Logs/<Project>.log` 或 `Engine.LogSubsystem` 中的 `LogAura.*Autopilot`、`LogAuraGamerMedia` 与 `LogWindowsTextInputMethodSystem`：
@@ -91,14 +91,14 @@
    - **`inject_input_action` 能动但 `simulate_key_press` 不动** → IMC 未添加到子系统、键位映射错、或 UI / `SetInputModeUIOnly` 抢走了键盘焦点；
    - **两者都能动，但用户物理键盘 WASD 不动** → 宿主/系统层拦截（Aura `[Autopilot]` 后台录制未收尾、Windows 中文 IME 吞键、主 DLL 过旧未含 IME 防护、或视口未获焦）。
    - 测完立即 `stop_pie`。
-4. **备份、修复与回归**：备份受影响 `.uasset` 或 C++ 源码 → 修复逻辑/映射/IME 防护（C++ 需持久化交付时调用 `ue_ed.rebuild_and_restart_editor` 更新磁盘主 DLL）→ `run_verification_sequence` 实测 W/A/S/D 四向位移（涉及 IME 防护时额外连测两次 PIE 确认解除与恢复日志成对且无泄漏）→ `stop_pie` → 分层汇报。
+4. **安全点、修复与回归**：确认 Git 安全点（未入 Git 资产先做兜底备份）→ 修复逻辑/映射/IME 防护（C++ 需持久化交付时调用 `ue_ed.rebuild_and_restart_editor` 更新磁盘主 DLL）→ `run_verification_sequence` 实测 W/A/S/D 四向位移（涉及 IME 防护时额外连测两次 PIE 确认解除与恢复日志成对且无泄漏）→ `stop_pie` → 分层汇报。
 
 ### Playbook 2：组件偏移 / 材质过曝 / 视觉 Bug（如枪械红外线位置与亮度）
 1. **属性与着色器定位**：先查 `Engine.LogSubsystem(logCategory="LogMaterial")` 排除材质编译失败回退 `DefaultMaterial`（尤其是引用了 MPC 的材质），再用 `ue_ed.get_blueprint_component_properties` + `ue_ins.get_blueprint_material_properties`（或 UE 5.9 `ObjectToolset.GetProperties`）读取挂载 Socket、RelativeLocation/Rotation、以及材质实例 / MPC 参数。
 2. **建立基线与实机验收（按 Token 效率自由择优）**：
    - 逐像素调参、组件坐标对齐与快速前后对比，优先由当前主模型驱动 `ue_ed` 本地 PIE 套件：`start_pie` → `run_verification_sequence`（含 `set_player_transform` / `inject_input_action` / `capture_pie_frame`）→ `stop_pie` → `measure_image` 裁切并量化高亮区域 RGB/像素范围与准星相对偏移；
    - 需多视角综合验收、长链路玩法联动或独立 `<Video>` 录像报告时，保存资产、保持 PIE 关闭且不提前截图，直接调用 `ue_ed.verification_agent` 由云端 Autopilot 验收并产出 `VERDICT`（额度受限时自动回退本地）。
-3. **修改与前后对比**：备份原 `.uasset` → 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
+3. **修改与前后对比**：确认 Git 安全点（未入 Git 资产先做兜底备份）→ 用 `ObjectToolset.SetProperties` 调组件位置，用 `MaterialInstanceToolset` / `MaterialToolset` 降自发光强度 → `CompileBlueprint` + `SaveAsset` → 复拍并用 `measure_image` 对比修复前后的数值变化。
    - **多武器/多子类共用资产须全系实拍**：凡修改跨多把武器或多种角色共用的挂点组件、配件逻辑、通用材质或 `Socket` 偏移，严禁只抽检单把枪/单个资产，必须结合 `capture_pie_frame` 逐一实拍全系子类（如全部枪械的 ADS/双持/偏移），避免漏检挂点朝向差异或 CDO 迁移归零等纯数值测试难以暴露的视觉问题。
 
 ### Playbook 3：新建完整玩法子系统（架构设计 + 资产命名 + 蓝图/Input/UMG-MVVM/网络同步）
@@ -127,7 +127,7 @@
 1. **代码修改与编译分层**：
    - 若已安装 `ue5-architecture`（涉及架构重构/BP 迁 C++）与 `ue5-epic-cpp-standard`（编写/修改/Review UE C++），按优先级协同遵守规范；新增 C++ 模块前必须先说明理由与成本并获用户确认；
    - 编译/日志排错先读 `/Skills/Engine/unreal-log-triage` 或 `/Skills/Engine/unreal-build-diagnosis`；
-   - 用 Antigravity 原生文件工具改 `.h`/`.cpp`（改前先备份）；
+   - 用 Antigravity 原生文件工具改 `.h`/`.cpp`（改前先确认 Git 安全点，非 Git 工程先做兜底备份）；
    - 调试期仅改 `.cpp` 实现体 → 优先用 Aura `ue_ed.trigger_live_coding` 秒级热重载（注：UE 5.9 `unreal_mcp` 的 `LiveCodingToolset` 存在 `Tool not found` 路由问题；若在 C++ 中动态调用未静态链接的系统 Win32 API 如 `imm32.dll`/`user32.dll`/`msctf.dll`，优先使用 UE 原生 HAL `FPlatformProcess::GetDllHandle(TEXT("imm32.dll"))` + `FPlatformProcess::GetDllExport(...)` 获取 `void*`，既避免引入 `<Windows.h>` 宏污染，又天然规避 UE 5.9 MSVC `/we4191` 对 `GetProcAddress` 返回 `FARPROC` 强转函数指针的 `C4191` 编译报错）；
    - **重要**：Live Coding 仅生成临时 `.patch_N.exe`，**重启编辑器后即失效**；凡需跨重启持久生效的 C++ 交付，以及改了 `UCLASS`/`UPROPERTY`/`UFUNCTION` 反射宏、类内存布局或 `.Build.cs` 时，必须调用 Aura `ue_ed.rebuild_and_restart_editor` 完整重编并核对 `Binaries/Win64/UnrealEditor-<Module>.dll` 时间戳已更新，随后在重启后的新进程中做一次零热补丁回归。
    - **UE 5.9 Cascade C++ 模块拆分提示**：UE 5.9 已将旧 Cascade（`Particles/ParticleSystem.h`、`UParticleSystem`、`UCascadeFunctionLibrary::SpawnEmitterAtLocation/Attached`）从 `Engine` 拆分到内置插件模块 `CascadeRuntime`；C++ 迁移涉及旧 Cascade 粒子特效时，须在 `.Build.cs` 的 `PublicDependencyModuleNames` 中加入 `"CascadeRuntime"`，并改用 `#include "CascadeFunctionLibrary.h"` + `UCascadeFunctionLibrary::SpawnEmitter*`（而非 `UGameplayStatics::SpawnEmitter*`）。
@@ -142,9 +142,9 @@
 1. **先查 API 与规范，杜绝盲写**：
    - 若涉及资产命名规范检查，协同读取已安装的 `ue5-epic-cpp-standard` 资产命名指南；若涉及目录规划，协同读取 `ue5-architecture` 的目录规范；
    - 首次调用 `PythonScriptingTools.execute_python` 前先调 `read_me`，不熟悉的 UE 5.9 API（音频、MetaSounds、建模、物理、Niagara、材质、PCG、网络、UI、Sequencer、动画等）先用 `search_symbols` / `get_symbol` 核实真实签名（构造旋转量务必使用关键字参数 `unreal.Rotator(pitch=..., yaw=..., roll=...)`）。
-2. **先 Dry-Run 审计，再备份与批处理执行**：
+2. **先 Dry-Run 审计，再安全点与批处理执行**：
    - 批量操作（命名校验、材质替换、LOD 检查、关卡批量清理、元数据/标签补全）**先跑只读 Dry-Run** 输出命中清单与影响面；
-   - 确认范围并按约定备份受影响资产后，通过单段 `execute_python`（可内部组合 `call_tool`）确定性执行并只返回精简 JSON 统计结果。
+   - 确认范围并建立 Git 安全点（未入 Git 资产先做兜底备份）后，通过单段 `execute_python`（可内部组合 `call_tool`）确定性执行并只返回精简 JSON 统计结果。
 3. **沉淀复用脚本与跨工具链协同**：
    - 对高频重复流程，经用户同意将脚本沉淀到项目受控脚本目录（如 `Tools/UnrealAutomation/`，绝不放进 `Content/`），便于手动一键复用或结合 `/Skills/Engine/unreal-headless-run` 接入 CI/CD；
    - 如任务需要引入外部素材，优先走 UE 5.9 `FabToolset.FabToolset`（`SearchFabMyLibrary` / `SearchFabListings` → `GetFabListingDetails` → 用户确认后 `InstallFabListing`），报告必原样保留 `fabUrl`。
@@ -169,7 +169,21 @@
      - **武器与 Foley 层级**：轻手枪 `<` 重手枪 `<` 突击步枪 `<` 霰弹枪 `≤` 狙击枪（单发 Peak `-6 ~ -1.5 dBFS`，Body RMS 逐级递进）；Equip / ADS / 拉栓 / 泵动 Foley 统一位于 **`-17 ~ -12 dBFS`**（低于主枪声 `10–14 dB`）；
      - **表面命中与 Hitmarker**：Concrete（低中频 `350–600 Hz`）、Metal（高频跳弹 `> 2500 Hz`、`Pres > 40%`）、Wood（空腔 `600–900 Hz`）、Body + Hitmarker（脆亮 `1500–2500 Hz`）均 `0 clips`；
      - **爆炸震荡 LPF**：峰值期 Spectral Centroid **`< 200 Hz`**、`Pres < 1%`、`Air ≈ 0%`，淡出后平滑恢复基线带宽。
-   - **直听复核与闭环迭代**：跑完 DSP 脚本后，**必须用 `read_file` 逐条直听每份 WAV**，捕捉瞬态刺耳、混响拖尾浑浊、双层叠音或空间割裂等听感问题；只要量化或听感任一项未达 AAA 基准，即刻执行「备份 → 调优 → 复录 → 再量化再直听」，绝不半途而废。
+   - **直听复核与闭环迭代**：跑完 DSP 脚本后，**必须用 `read_file` 逐条直听每份 WAV**，捕捉瞬态刺耳、混响拖尾浑浊、双层叠音或空间割裂等听感问题；只要量化或听感任一项未达 AAA 基准，即刻执行「建立安全点/调优 → 复录 → 再量化再直听」，绝不半途而废。
+
+### Playbook 8：UE 5.9 版本控制（Git + 全量 Git LFS）与网盘大版本归档闭环
+1. **新工程一键初始化（Azure DevOps 私有库 + 全量 Git LFS 优先）**：
+   - 确认 UE 编辑器已全部保存（0 脏包），执行 `& "<antigravity-aura>\scripts\init-ue-git-lfs.ps1" -ProjectDir "<UEProjectDir>" -InitialCommit`；
+   - **三条铁律**：① `.gitignore` 与 `.gitattributes` 必须以 **UTF-8 无 BOM** 写入且在 `git add -A` 前生效（否则 `.uasset`/`.umap` 会被误存为普通 Git Blob 撑爆仓库）；② 单人 UE + MCP 开发**绝不在 `.gitattributes` 加 `lockable`**（否则文件变只读会阻塞 UE Editor/MCP/Python 保存）；③ 启用 `core.longpaths=true`、`core.quotepath=false`、`credential.https://dev.azure.com.usehttppath=true` 与 `lfs.concurrenttransfers=8`。
+   - 绑定 Azure DevOps 私有库后一次推送分支、LFS 对象与标签：`git push -u origin main` + `git push origin --tags`（微软 Azure DevOps 免费提供无限私有仓库容量与无限 Git LFS，单文件上限 50 GB，彻底规避 GitHub 100 MB 单文件与 1 GB 免费 LFS 限额）。
+2. **日常迭代安全点与回滚节奏**：
+   - 每次重大改造/重构/调音前先核对 `git status`（保持干净或先 `git commit` 留安全点），不再逐次手工拷贝到外部备份目录；
+   - 某次编辑翻车（例如 DSL `full-rebuild path` 破坏蓝图连线）直接 `git checkout -- Content/...` 瞬时回滚，并在 UE 中执行 `ReloadAsset`（或重开资产）；验收通过后按功能做清晰语义化提交并定期 `git push`。
+3. **网盘大版本里程碑归档（干净目录快照）**：
+   - 完成关键版本/阶段封版且 Git 工作区干净后，执行：
+     `& "<antigravity-aura>\scripts\archive-ue-milestone.ps1" -ProjectDir "<UEProjectDir>" -ArchiveRoot "<archive-root>" -Version "vX.Y" -Label "<milestone>" -Notes "<摘要>" -CreateGitTag`
+   - 脚本自动校验磁盘剩余空间、自动剔除 `Saved/`、`Intermediate/`、`DerivedDataCache/`、`Binaries/`、`.git/` 与插件缓存（常省去 5–10 GB 缓存），在 `<archive-root>\<ProjectName>\<ProjectName>_<Version>_<YYYYMMDD>_<Label>\` 生成干净可恢复快照、写入含精确 Git Commit/Tag 与恢复步骤的 `ARCHIVE_MANIFEST.txt`、并追加至 `<ProjectName>\ARCHIVE_INDEX.md` 台账。
+   - **恢复边界**：切勿直接在网盘同步目录内打开或编译工程；需回滚大版本时，先将目标归档快照复制到本地工作盘，再右键 `.uproject` 重新生成工程文件/编译 `Binaries`。
 
 ---
 
