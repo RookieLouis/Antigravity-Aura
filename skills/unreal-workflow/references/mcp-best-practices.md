@@ -174,7 +174,7 @@
 ### Playbook 8：UE 5.9 版本控制（Git + 全量 Git LFS）与网盘大版本归档闭环
 1. **新工程一键初始化（Azure DevOps 私有库 + 全量 Git LFS 优先）**：
    - 确认 UE 编辑器已全部保存（0 脏包），执行 `& "<antigravity-aura>\scripts\init-ue-git-lfs.ps1" -ProjectDir "<UEProjectDir>" -InitialCommit`；
-   - **三条铁律**：① `.gitignore` 与 `.gitattributes` 必须以 **UTF-8 无 BOM** 写入且在 `git add -A` 前生效（否则 `.uasset`/`.umap` 会被误存为普通 Git Blob 撑爆仓库）；② 单人 UE + MCP 开发**绝不在 `.gitattributes` 加 `lockable`**（否则文件变只读会阻塞 UE Editor/MCP/Python 保存）；③ 启用 `core.longpaths=true`、`core.quotepath=false`、`credential.https://dev.azure.com.usehttppath=true`、`lfs.concurrenttransfers=8`，以及 `credential.msauthUseBroker=false` + `credential.msauthFlow=system`（避免 Windows GCM 默认旧版内置 WebView 在 GitHub 联邦登录 Azure DevOps 时页面加载崩坏）。
+   - **三条铁律**：① `.gitignore` 与 `.gitattributes` 必须以 **UTF-8 无 BOM** 写入且在 `git add -A` 前生效（否则 `.uasset`/`.umap` 会被误存为普通 Git Blob 撑爆仓库）；② 单人 UE + MCP 开发**绝不在 `.gitattributes` 加 `lockable`**（否则文件变只读会阻塞 UE Editor/MCP/Python 保存）；③ 启用 `core.longpaths=true`、`core.quotepath=false`、`credential.https://dev.azure.com.usehttppath=true`、`lfs.concurrenttransfers=8`、`http.version=HTTP/1.1`（防 Azure DevOps 网关在 HTTP/2 下对 `>250 MB` 的单文件 LFS `PUT` 报 `HTTP 413`），以及 `credential.msauthUseBroker=false` + `credential.msauthFlow=system`（防 Windows GCM 旧版内置 WebView 在 GitHub 联邦登录 Azure DevOps 时崩坏）。
    - 绑定 Azure DevOps 私有库后一次推送分支、LFS 对象与标签：`git push -u origin main` + `git push origin --tags`（微软 Azure DevOps 免费提供无限私有仓库容量与无限 Git LFS，单文件上限 50 GB，彻底规避 GitHub 100 MB 单文件与 1 GB 免费 LFS 限额）。
 2. **日常迭代安全点与回滚节奏**：
    - 每次重大改造/重构/调音前先核对 `git status`（保持干净或先 `git commit` 留安全点），不再逐次手工拷贝到外部备份目录；
@@ -237,6 +237,7 @@
 | `BlueprintToolset.AddFunctionGraph` 报 `inherited event-shape function`，或 `save_asset()` 后同脚本调 `AssetRegistry.get_dependencies` 仍返回旧依赖 | ① C++ 无返回值 `BlueprintNativeEvent` 属于 event-shape，须改用 `BlueprintToolset.AddEvent` + `BlueprintDslToolset.Write(scope="EventGraph/self.<Name>")`；② `save_asset()` 后须先调 `ar.scan_modified_asset_files([pkg_path])` 并以位置参数构造 `AssetRegistryDependencyOptions(False, True, False, False, False)` 才反映最新硬依赖 |
 | 启用多线程动画后 `AnimBlueprint` 编译 `0` 警告但仍存在未命中 Fast Path 的蓝图 VM 开销 | `AnimBlueprint.warn_about_blueprint_usage` 默认 `False` 会隐藏 Fast Path 警告；审计脚本须临时置 `True` 复编排查。对 `ModifyBone` 用 `Conv_BoolToDouble(bFlag)` / `SelectFloat(1,0,bFlag)` 驱动 `Alpha` 的节点，直接改用原生 `:AlphaInputType Bool :bAlphaBoolEnabled (self.bFlag)` + `AlphaBoolBlend(BlendInTime=0.0, BlendOutTime=0.0)` 即可在零延迟差异下全走 Fast Path |
 | Windows 上 `git ls-remote` / `git push` 连接 Azure DevOps（GitHub 联邦账号登录）时，GCM 弹出样式错乱、显示 `{{ message }}` 且无法登录的旧版弹窗 | GCM 默认使用 OS Broker / 旧版内置 WebView，无法正常渲染现代 GitHub 联邦登录页；执行 `git config --global credential.msauthUseBroker false` 与 `git config --global credential.msauthFlow system`（注意值为 `system` 而非 `browser`），切换系统默认浏览器完成 OAuth 授权即可秒通 |
+| 推送 UE 大体积单文件（如 `277 MB` `*_BuiltData.uasset`、`314 MB` `.mp4`）至 Azure DevOps Git LFS 时，其余数千文件成功但超大单文件报 `HTTP 413` | Azure DevOps 网关在默认 HTTP/2 下对超大 LFS `PUT` 请求易触发 `HTTP 413`；在仓库内配置 `git config --local http.version HTTP/1.1` 后重推即可只补传失败的超大对象并 100% 通过 |
 
 ---
 
