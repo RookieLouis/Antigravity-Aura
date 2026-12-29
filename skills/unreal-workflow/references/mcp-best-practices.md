@@ -45,7 +45,7 @@
    - **软路径对象包装**：`{"refPath": "/Game/Folder/BP_Foo.BP_Foo"}`（UE 5.9 `ObjectToolset`、`BlueprintToolset`、`AssetToolset.FindAssets.filter.assetType` 等要求对象而非裸字符串！）
    - **包路径（无 `.AssetName`）**：`/Game/Folder/BP_Foo`（Aura `get_blueprint_properties` 的 `soft_path_from_project_root` 等明确要求不带后缀）
    - **关卡蓝图路径**：`<MapPath>.<MapName>:PersistentLevel.<MapName>`（如 `/Game/Maps/Arena.Arena:PersistentLevel.Arena`，Graph DSL 专用）
-   - **磁盘绝对路径**：`E:\Unreal_Projects\...\Content\...uasset`（只用于本机文件备份和原生代码读写，绝不传给 UE 资产工具）
+   - **磁盘绝对路径**：`<project-root>\Content\...uasset`（只用于本机文件备份和原生代码读写，绝不传给 UE 资产工具）
 
 4. **Schema 先行，严禁盲猜参数**
    - 调用 UE 5.9 `unreal_mcp` 严格按 `list_toolsets` → `describe_toolsets` → `describe_tools` → `call_tool`。

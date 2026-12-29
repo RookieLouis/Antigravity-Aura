@@ -14,7 +14,7 @@
     creates a matching annotated Git tag.
 
 .EXAMPLE
-    .\archive-ue-milestone.ps1 -ProjectDir "E:\Unreal_Projects\MyGame" -ArchiveRoot "E:\Unreal_Projects\00_ProjectBackup" -Version "v0.1" -Label "baseline" -CreateGitTag
+    .\archive-ue-milestone.ps1 -ProjectDir "<path-to-ue-project>" -ArchiveRoot "<archive-root>" -Version "v0.1" -Label "baseline" -CreateGitTag
 #>
 
 [CmdletBinding()]

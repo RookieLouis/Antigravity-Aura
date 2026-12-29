@@ -122,8 +122,8 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 2. **分级处置**：
    - **已实测确认的新坑点、参数/Schema 偏差与文档缺口**：默认**无需先确认**，直接按第 3～4 步自动完成「备份 → 精准落地 → 同步并推送 Git 仓库」，并在回复末尾 `## Skill 与工具流程改进建议` 中汇报已落地的变更路径与 Commit；
    - **规则大改、结构性重构或插件脚本/MCP 配置改动**：先在交付末尾按格式上报待用户确认，未经同意不擅自改动。
-3. **备份与落地**：先按第 2 节备份受影响原文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`，再做最小精准更新并完成静态校验（链接/JSON/计数）。
-4. **同步本机 Git 仓库**：落地已安装目录后，同步复制到本机源码仓库（`D:\02 GameDev\02 AI Agent\Antigravity-Aura`，公开仓库注意脱敏）并提交推送（`git add / commit / push`）。
+3. **备份与落地**：先按第 2 节备份受影响原文件到 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`，再做最小精准更新并完成静态校验（链接/JSON/计数）。
+4. **同步本机 Git 仓库**：落地已安装目录后，同步复制到本机源码仓库（`<local-source-repo>`，公开仓库严格脱敏，不含本机路径与项目私密信息）并提交推送（`git add / commit / push`）。
 5. **下次实战复验**：在后续真实任务中核验该改进是否彻底消除痛点或引入新问题，未完全解决则继续迭代。
 
 完整上报模板、自检维度与改进落点映射见 [Aura 本地 MCP 与 UE 5.9 MCP 协同最佳实践指南](./references/mcp-best-practices.md) 第 6 节。

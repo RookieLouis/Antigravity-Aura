@@ -43,7 +43,7 @@ description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp / insights_mcp 与 
 ### 5. 安全边界与配置修复约定
 - **严禁读取或复制凭据文件**：绝不查看 `session.json`、`refresh_token.txt`、`session_token.txt`、`.env`、`auth.json` 或 `~/.gemini/config/config.json`。
 - **不绕过宿主鉴权与计费安全边界**：云端 Autopilot 仅通过官方 `ue_ed.verification_agent` 经 Aura 桥接调用；严禁读取 `session.json`/`*_token.txt`、强连内部 `brain.json` 或探测未公开计费接口查询余额。官方 MCP 未暴露公开额度查询工具，当 `verification_agent` 报额度/限额不足或不可用时，自动降级为当前 Antigravity 主模型驱动 `ue_ed` 本地 PIE 工具链（0 额度）。
-- **修复前先备份**：修改 `mcp_config.json`、插件脚本或配置前，备份受影响原文件到 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），修复后重跑只读探测复验。
+- **修复前先备份**：修改 `mcp_config.json`、插件脚本或配置前，备份受影响原文件到 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`（时区 `Asia/Shanghai`，月份不补零），修复后重跑只读探测复验。
 
 ## 交付格式
 默认中文交付，简明列出：
@@ -59,4 +59,4 @@ description: 诊断 Antigravity 下 UE 5.9 原生 unreal_mcp / insights_mcp 与 
 - **缓存与代理新坑点**：发现旧 MCP 缓存目录残留、新的 Schema 规范化边缘情况（如新的 JSON Schema 关键字导致 `parameters: null`）或端口/进程冲突新模式。
 - **排查流程绕路**：某类高频故障可通过新增检查项、脚本自检命令或调整排查顺序显著缩短定位耗时。
 
-**闭环要求**：每条注明「类型与涉及对象、实测现象与根因、可落地改法」；**未经用户同意不擅自修改插件或 Skill 文件**。经用户确认后，先备份至 `D:\02 GameDev\03_Backup\Aura\<月份>月\<task>\<timestamp>\`，再更新文档/配置、重跑只读探测验证并提示是否同步本机源码仓库，随后在下次排错实践中复验闭环。
+**闭环要求**：每条注明「类型与涉及对象、实测现象与根因、可落地改法」；**未经用户同意不擅自修改插件或 Skill 文件**。经用户确认后，先备份至 `<backup-root>\Aura\<月份>月\<task>\<timestamp>\`，再更新文档/配置、重跑只读探测验证并提示是否同步本机源码仓库，随后在下次排错实践中复验闭环。

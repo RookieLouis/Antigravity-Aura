@@ -10,10 +10,10 @@
     optionally creates the initial baseline commit and binds/pushes a remote repository.
 
 .EXAMPLE
-    .\init-ue-git-lfs.ps1 -ProjectDir "E:\Unreal_Projects\MyGame" -InitialCommit
+    .\init-ue-git-lfs.ps1 -ProjectDir "<path-to-ue-project>" -InitialCommit
 
 .EXAMPLE
-    .\init-ue-git-lfs.ps1 -ProjectDir "E:\Unreal_Projects\MyGame" -RemoteUrl "https://dev.azure.com/<org>/<proj>/_git/<repo>" -Push
+    .\init-ue-git-lfs.ps1 -ProjectDir "<path-to-ue-project>" -RemoteUrl "https://dev.azure.com/<org>/<proj>/_git/<repo>" -Push
 #>
 
 [CmdletBinding()]
