@@ -211,8 +211,10 @@ $excludedFileGlobs = @(
 Write-Host "[INFO] Scanning source directory sizes..."
 $excludedBytes = [int64]0
 foreach ($exPath in $excludedDirPaths) {
-    $s = (Get-ChildItem -LiteralPath $exPath -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
-    if ($s) { $excludedBytes += [int64]$s }
+    $exFiles = @(Get-ChildItem -LiteralPath $exPath -Recurse -File -Force -ErrorAction SilentlyContinue)
+    foreach ($ef in $exFiles) {
+        $excludedBytes += $ef.Length
+    }
 }
 
 $cleanBytes = [int64]0
@@ -333,9 +335,12 @@ if ($rc -ge 8) {
 Write-Host "[OK] Robocopy finished with exit code $rc (0-7 = success)."
 
 # 7. Verify archived file count & size
-$archivedStats = Get-ChildItem -LiteralPath $targetDir -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum
-$archivedCount = $archivedStats.Count
-$archivedBytes = if ($archivedStats.Sum) { [int64]$archivedStats.Sum } else { [int64]0 }
+$archivedFiles = @(Get-ChildItem -LiteralPath $targetDir -Recurse -File -Force -ErrorAction SilentlyContinue)
+$archivedCount = $archivedFiles.Count
+$archivedBytes = [int64]0
+foreach ($af in $archivedFiles) {
+    $archivedBytes += $af.Length
+}
 $archivedGB = [math]::Round($archivedBytes / 1GB, 2)
 $archivedMB = [math]::Round($archivedBytes / 1MB, 2)
 
