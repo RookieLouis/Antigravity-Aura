@@ -50,7 +50,7 @@ description: 在 Antigravity 中优先使用 UE 5.9 原生 unreal_mcp（Graph DS
 
 ### 范式 C：扩展领域工具集 + 先加载 UE 5.9 官方 Skills
 - 进入 MetaSounds、Niagara、PCG、Sequencer/ControlRig、UMG/MVVM、TextureGraph、Mutable、Dataflow、C++ 编译排错、日志分析或包体裁剪任务前，先调 `ToolsetRegistry.AgentSkillToolset.GetSkills` 加载对应 UE 5.9 官方指南（路径清单见 [UE 5.9 工具集速查](./references/ue5.9-mcp-toolsets.md) 第 4 节）。注：当前 UE 5.9 `MetaSoundToolset.MetaSoundAuthoringToolset.*` 在 `call_tool` 侧存在 `Tool not found` 路由缺口，构图与修改回退至 `ue_ed.execute_unreal_python` + `MetaSoundEditorSubsystem`。
-- **Audio Design 与声画同步专项闭环**：凡涉及音频系统与混音调优，须按 [协同最佳实践指南](./references/mcp-best-practices.md) Playbook 7 执行「Submix/SoundClass 全量审计 → 声画同步（AV-Sync）全链路治理（WAV 前导静音修剪、`PRIME_ON_LOAD`、骨骼关键帧 vs 音频瞬态对轨、烘焙 Foley 禁随机 Pitch、落地帧 `AnimNotify` 脚步门控与物理命中对轨）→ PIE 48 kHz 主总线录波 + 视觉对轨 → DSP 频谱/起振量化 + `read_file` 逐条直听 → 迭代复录至 0 削波、零声画错位与 AAA 声学层级」。
+- **Audio Design、缺失音频全量审计与声画同步专项闭环**：凡涉及音频系统与混音调优，须按 [协同最佳实践指南](./references/mcp-best-practices.md) Playbook 7 执行「Submix/SoundClass 全量审计 + **全量缺失音频覆盖巡检**（遍历全部武器/角色/道具 `AnimMontage`、AnimBP 过渡 `AnimSequence`、CDO/配件数组与误裁蒙太奇，确保 0 静默/0 断槽）→ 声画同步（AV-Sync）全链路治理（仅裁剪单发瞬态 WAV 前导静音、**禁误剪烘焙多事件 Foley**、短音频全量 `PRIME_ON_LOAD`、骨骼关键帧 vs 音频瞬态对轨、`NotifyTriggerTime` 相对偏移续播与延迟停播防 ADS 切镜断音、**本地 1P 机械 Foley 走 2D 立体声防 `AudioVolume` 低通闷糊**、落地帧 `AnimNotify` 脚步门控与物理命中对轨）→ PIE 48 kHz 主总线录波 + 视觉对轨 → DSP 频谱/起振量化 + `read_file` 逐条直听 → 迭代复录至 **0 削波、0 缺失音频、零声画错位** 与 AAA 声学层级」。
 - Fab 资源检索与安装优先走 `FabToolset.FabToolset`（报告必原样附带 `fabUrl`，仅在用户明确要求时安装）；其余专业领域直连对应原生 Toolsets（清单见速查手册第 3 节）。
 
 ### 范式 D：Python 自动化底座（确定性批处理与脚本沉淀）
